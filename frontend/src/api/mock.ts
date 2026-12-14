@@ -462,6 +462,19 @@ export const mockApi: GameApi = {
     await delay(undefined)
   },
 
+  async confirmPasswordReset(token, password) {
+    await delay(undefined)
+    if (password.length < 8) throw new Error('Use at least 8 characters for your password')
+    if (!token) throw new Error('That reset link has expired or was already used — ask for a new one')
+    // The demo keeps no passwords; signing out matches the server (every session ends).
+    saved.signedIn = false
+    save()
+  },
+
+  async signInWithGoogle() {
+    throw new Error('Google sign-in needs the Skyvult server')
+  },
+
   async updateProfile({ name }) {
     const u = me()
     if (name !== undefined) {

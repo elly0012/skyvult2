@@ -1,0 +1,506 @@
+// Package game runs the rounds. The server alone decides when a round locks, the open value
+// and the close value; a pick is accepted only while the round is open by the server's clock.
+//
+// Each room cycles open (10 s) → locked (12 s) → settled (4 s). The open value is the chart
+// value at the tick the round locks, never at click time (see API.md, "late-pick edge").
+package game
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+	"math/rand/v2"
+	"sync"
+	"time"
+
+	"github.com/elly0012/skyvult2/server/internal/store"
+)
+
+const (
+	TickEvery = 400 * time.Millisecond
+	OpenFor   = 10 * time.Second
+	LockedFor = 12 * time.Second
+	ShowFor   = 4 * time.Second
+	MaxTicks  = 90
+
+	QualifyRounds  = 4    // up/down rounds a referred friend plays before the inviter is rewarded
+	ReferralReward = 2000 // 20 pts to the inviter
+)
+
+type Tick struct {
+	T int64   `json:"t"`
+	V float64 `json:"v"`
+}
+
+type Result struct {
+	CloseValue float64 `json:"closeValue"`
+	Outcome    string  `json:"outcome"`
+	MyDelta    float64 `json:"myDelta"`
+}
+
+// RoundState is what /ws/rooms/:id sends: a full object every time, personalised per viewer.
+type RoundState struct {
+	RoomID       string   `json:"roomId"`
+	RoundID      string   `json:"roundId"`
+	RoundIndex   int      `json:"roundIndex"`
+	RoundsTotal  int      `json:"roundsTotal"`
+	Phase        string   `json:"phase"`
+	PhaseEndsAt  int64    `json:"phaseEndsAt"`
+	ServerNow    int64    `json:"serverNow"`
+	OpenValue    *float64 `json:"openValue"`
+	LockedAt     *int64   `json:"lockedAt"`
+	Ticks        []Tick   `json:"ticks"`
+	Participants int      `json:"participants"`
+	PointsAtRisk float64  `json:"pointsAtRisk"`
+	MyPick       *string  `json:"myPick"`
+	Result       *Result  `json:"result"`
+}
+
+type pick struct {
+	choice string // up | down | pass
+	stake  int64
+}
+
+type round struct {
+	id          string
+	index       int
+	phase       string
+	phaseEndsAt int64
+	openValue   float64
+	lockedAt    int64
+	closeValue  float64
+	outcome     string
+	picks       map[string]pick
+	deltas      map[string]int64
+}
+
+type sim struct {
+	room  store.Room
+	value float64
+	ticks []Tick
+	round round
+	subs  map[*Sub]struct{}
+}
+
+// Sub is one live viewer of a room. Messages are full snapshots, so a slow viewer just
+// misses intermediate ones (the buffer never blocks the engine).
+type Sub struct {
+	UserID string // "" when signed out
+	C      chan RoundState
+}
+
+type Engine struct {
+	store *store.Store
+	log   *slog.Logger
+	rnd   *rand.Rand
+
+	mu    sync.Mutex
+	rooms map[string]*sim
+	order []string
+
+	// UsersChanged is called (outside the lock) with players whose balance or badges changed.
+	UsersChanged func(ids []string)
+	// InviteRewarded is called (outside the lock) when an invited friend qualifies.
+	InviteRewarded func(inviterID, friendID, friendName string)
+}
+
+type reward struct{ inviter, friendID, friend string }
+
+func New(st *store.Store, log *slog.Logger) *Engine {
+	return &Engine{store: st, log: log, rnd: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())), rooms: map[string]*sim{}}
+}
+
+// Load reads the rooms, refunds picks from rounds a previous run never settled, and seeds each chart.
+func (e *Engine) Load(ctx context.Context, now time.Time) error {
+	refunded, err := e.store.RefundUnsettled(ctx, now.UnixMilli())
+	if err != nil {
+		return fmt.Errorf("refund unsettled picks: %w", err)
+	}
+	if len(refunded) > 0 {
+		e.log.Warn("refunded stakes from rounds cut short by a restart", "players", len(refunded))
+	}
+	rooms, err := e.store.Rooms(ctx)
+	if err != nil {
+		return err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	ms := now.UnixMilli()
+	for _, r := range rooms {
+		s := &sim{room: r, value: 100, subs: map[*Sub]struct{}{}}
+		for i := MaxTicks; i > 0; i-- {
+			s.value = e.step(s.value, r.Volatility)
+			s.ticks = append(s.ticks, Tick{T: ms - int64(i)*TickEvery.Milliseconds(), V: s.value})
+		}
+		s.round = e.newRound(1, ms)
+		e.rooms[r.ID] = s
+		e.order = append(e.order, r.ID)
+	}
+	return nil
+}
+
+// Run ticks every room until ctx ends.
+func (e *Engine) Run(ctx context.Context) {
+	t := time.NewTicker(TickEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-t.C:
+			e.Step(ctx, now)
+		}
+	}
+}
+
+func (e *Engine) newRound(index int, now int64) round {
+	return round{
+		id: store.NewID("r"), index: index, phase: "open", phaseEndsAt: now + OpenFor.Milliseconds(),
+		picks: map[string]pick{}, deltas: map[string]int64{},
+	}
+}
+
+// step moves the fictional chart: a random walk with a gentle pull back toward 100.
+func (e *Engine) step(v, vol float64) float64 {
+	drift := (100 - v) * 0.01
+	return math.Max(1, round2(v+drift+(e.rnd.Float64()-0.5)*2*vol))
+}
+
+func round2(v float64) float64 { return math.Round(v*100) / 100 }
+
+// Step advances every room to time now and sends each viewer a fresh snapshot.
+func (e *Engine) Step(ctx context.Context, at time.Time) {
+	now := at.UnixMilli()
+	var changed []string
+	var rewards []reward
+	e.mu.Lock()
+	for _, id := range e.order {
+		s := e.rooms[id]
+		s.value = e.step(s.value, s.room.Volatility)
+		s.ticks = append(s.ticks, Tick{T: now, V: s.value})
+		if len(s.ticks) > MaxTicks {
+			s.ticks = append([]Tick(nil), s.ticks[len(s.ticks)-MaxTicks:]...)
+		}
+		r := &s.round
+		switch {
+		case r.phase == "open" && now >= r.phaseEndsAt:
+			// Lock and take the open value in the same tick (API.md, "Round timing for the entry marker").
+			r.phase, r.phaseEndsAt, r.openValue, r.lockedAt = "locked", now+LockedFor.Milliseconds(), s.value, now
+		case r.phase == "locked" && now >= r.phaseEndsAt:
+			ids, rw, err := e.settle(ctx, s, now)
+			rewards = append(rewards, rw...)
+			if err != nil {
+				// The picks stay unsettled in the database and are refunded on the next start.
+				e.log.Error("settle failed", "room", s.room.ID, "round", r.id, "err", err)
+			}
+			changed = append(changed, ids...)
+		case r.phase == "settled" && now >= r.phaseEndsAt && !s.room.Paused:
+			next := r.index + 1
+			if next > s.room.RoundsPerSession {
+				next = 1
+			}
+			s.round = e.newRound(next, now)
+		}
+		e.broadcast(s, now)
+	}
+	e.mu.Unlock()
+	if len(changed) > 0 && e.UsersChanged != nil {
+		e.UsersChanged(changed)
+	}
+	if e.InviteRewarded != nil {
+		for _, r := range rewards {
+			e.InviteRewarded(r.inviter, r.friendID, r.friend)
+		}
+	}
+}
+
+// Payout splits the losers' stakes evenly among the winners (rounded down to 0.01 pt, so
+// the house never pays out more than was staked). A loss forfeits the stake; flat returns it.
+func Payout(outcome, choice string, stake int64, winners, losers int) int64 {
+	if choice == "pass" || outcome == "flat" {
+		return 0
+	}
+	if choice != outcome {
+		return -stake
+	}
+	return int64(losers) * stake / int64(winners)
+}
+
+func (e *Engine) settle(ctx context.Context, s *sim, now int64) ([]string, []reward, error) {
+	r := &s.round
+	r.closeValue = s.value
+	switch {
+	case r.closeValue > r.openValue:
+		r.outcome = "up"
+	case r.closeValue < r.openValue:
+		r.outcome = "down"
+	default:
+		r.outcome = "flat"
+	}
+	up, down := 0, 0
+	for _, p := range r.picks {
+		switch p.choice {
+		case "up":
+			up++
+		case "down":
+			down++
+		}
+	}
+	winners, losers := up, down
+	if r.outcome == "down" {
+		winners, losers = down, up
+	}
+
+	var changed []string
+	var rewards []reward
+	err := e.store.Tx(ctx, func(tx *sql.Tx) error {
+		for uid, p := range r.picks {
+			delta := Payout(r.outcome, p.choice, p.stake, winners, losers)
+			r.deltas[uid] = delta
+			if back := p.stake + delta; back > 0 {
+				label := "Stake returned · " + s.room.Name
+				if delta > 0 {
+					label = "Won · " + s.room.Name
+				}
+				if _, err := store.Credit(ctx, tx, uid, back, "round", label, now); err != nil {
+					return fmt.Errorf("credit %s: %w", uid, err)
+				}
+			}
+			if err := store.SettlePick(ctx, tx, r.id, uid, delta); err != nil {
+				return err
+			}
+			if p.choice == "pass" {
+				continue
+			}
+			changed = append(changed, uid)
+			if _, err := store.AddBadge(ctx, tx, uid, "First pick"); err != nil {
+				return err
+			}
+			if inviter, friend, err := e.maybeRewardInviter(ctx, tx, uid, now); err != nil {
+				return err
+			} else if inviter != "" {
+				changed = append(changed, inviter)
+				rewards = append(rewards, reward{inviter, uid, friend})
+			}
+		}
+		return store.InsertRound(ctx, tx, store.SettledRound{
+			ID: r.id, RoomID: s.room.ID, RoundIndex: r.index, OpenValue: r.openValue, CloseValue: r.closeValue,
+			Outcome: r.outcome, Up: up, Down: down, LockedAt: r.lockedAt, SettledAt: now,
+		})
+	})
+	if err != nil {
+		r.deltas = map[string]int64{}
+		changed, rewards = nil, nil
+	}
+	r.phase, r.phaseEndsAt = "settled", now+ShowFor.Milliseconds()
+	return changed, rewards, err
+}
+
+// The inviter gets their reward once the friend has played QualifyRounds up/down rounds,
+// not at sign-up, so making throwaway accounts earns nothing by itself.
+func (e *Engine) maybeRewardInviter(ctx context.Context, tx *sql.Tx, uid string, now int64) (inviter, friend string, err error) {
+	var rewarded bool
+	err = tx.QueryRowContext(ctx, `SELECT COALESCE(referred_by, ''), referral_rewarded, name FROM users WHERE id = ?`, uid).Scan(&inviter, &rewarded, &friend)
+	if err != nil || inviter == "" || rewarded {
+		return "", "", err
+	}
+	n, err := store.PlayedRounds(ctx, tx, uid)
+	if err != nil || n < QualifyRounds {
+		return "", "", err
+	}
+	if ok, err := store.MarkReferralRewarded(ctx, tx, uid); err != nil || !ok {
+		return "", "", err
+	}
+	if _, err := store.Credit(ctx, tx, inviter, ReferralReward, "referral", "Invite reward", now); err != nil {
+		return "", "", err
+	}
+	return inviter, friend, nil
+}
+
+var (
+	ErrNoRoom    = errors.New("Room not found")
+	ErrPaused    = errors.New("This room is paused")
+	ErrClosed    = errors.New("Round is no longer open")
+	ErrPicked    = errors.New("You already chose for this round")
+	ErrNotEnough = errors.New("Not enough points — claim your daily points in the Wallet")
+	ErrBadPick   = errors.New("Pick up, down or pass")
+	ErrSuspended = errors.New("Your account is suspended")
+)
+
+// Predict records a pick for the open round, debiting the stake now. Late picks are refused
+// by the server clock, even if the lock tick hasn't run yet.
+func (e *Engine) Predict(ctx context.Context, u *store.User, roomID, roundID, choice string, at time.Time) error {
+	if choice != "up" && choice != "down" && choice != "pass" {
+		return ErrBadPick
+	}
+	if u.Status != "active" {
+		return ErrSuspended
+	}
+	now := at.UnixMilli()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	s, ok := e.rooms[roomID]
+	if !ok {
+		return ErrNoRoom
+	}
+	if s.room.Paused {
+		return ErrPaused
+	}
+	r := &s.round
+	if r.id != roundID || r.phase != "open" || now >= r.phaseEndsAt {
+		return ErrClosed
+	}
+	if _, done := r.picks[u.ID]; done {
+		return ErrPicked
+	}
+	var stake int64
+	if choice != "pass" {
+		stake = s.room.Stake
+	}
+	err := e.store.Tx(ctx, func(tx *sql.Tx) error {
+		if stake > 0 {
+			if _, err := store.Credit(ctx, tx, u.ID, -stake, "round", "Stake · "+s.room.Name, now); err != nil {
+				return err
+			}
+		}
+		return store.InsertPick(ctx, tx, r.id, u.ID, s.room.ID, choice, stake, now)
+	})
+	switch {
+	case errors.Is(err, store.ErrNotEnough):
+		return ErrNotEnough
+	case errors.Is(err, store.ErrAlreadyPicked):
+		return ErrPicked
+	case err != nil:
+		return err
+	}
+	r.picks[u.ID] = pick{choice: choice, stake: stake}
+	e.broadcast(s, now)
+	return nil
+}
+
+// Subscribe adds a viewer and sends them the current snapshot straight away, so a
+// (re)connecting client never waits for the next tick (API.md, "WebSocket join race").
+func (e *Engine) Subscribe(roomID, userID string) (*Sub, func(), error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	s, ok := e.rooms[roomID]
+	if !ok {
+		return nil, nil, ErrNoRoom
+	}
+	sub := &Sub{UserID: userID, C: make(chan RoundState, 4)}
+	s.subs[sub] = struct{}{}
+	sub.C <- e.stateFor(s, userID, time.Now().UnixMilli())
+	return sub, func() {
+		e.mu.Lock()
+		delete(s.subs, sub)
+		e.mu.Unlock()
+	}, nil
+}
+
+func (e *Engine) broadcast(s *sim, now int64) {
+	for sub := range s.subs {
+		st := e.stateFor(s, sub.UserID, now)
+		select {
+		case sub.C <- st:
+		default: // viewer is behind; the next snapshot replaces this one
+		}
+	}
+}
+
+func (s *sim) viewers() int {
+	seen := map[string]bool{}
+	anon := 0
+	for sub := range s.subs {
+		if sub.UserID == "" {
+			anon++
+		} else {
+			seen[sub.UserID] = true
+		}
+	}
+	return len(seen) + anon
+}
+
+func (e *Engine) stateFor(s *sim, userID string, now int64) RoundState {
+	r := &s.round
+	var staked int64
+	for _, p := range r.picks {
+		staked += p.stake
+	}
+	st := RoundState{
+		RoomID: s.room.ID, RoundID: r.id, RoundIndex: r.index, RoundsTotal: s.room.RoundsPerSession,
+		Phase: r.phase, PhaseEndsAt: r.phaseEndsAt, ServerNow: now,
+		Ticks:        s.ticks,
+		Participants: max(s.viewers(), len(r.picks)),
+		PointsAtRisk: float64(staked) / 100,
+	}
+	if r.phase != "open" {
+		ov, la := r.openValue, r.lockedAt
+		st.OpenValue, st.LockedAt = &ov, &la
+	}
+	if p, ok := r.picks[userID]; ok && userID != "" {
+		c := p.choice
+		st.MyPick = &c
+	}
+	if r.phase == "settled" {
+		st.Result = &Result{CloseValue: r.closeValue, Outcome: r.outcome, MyDelta: float64(r.deltas[userID]) / 100}
+	}
+	return st
+}
+
+// RoomInfo is a room as listed to players, with its live viewer count.
+type RoomInfo struct {
+	store.Room
+	Participants int
+}
+
+func (e *Engine) Rooms() []RoomInfo {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := make([]RoomInfo, 0, len(e.order))
+	for _, id := range e.order {
+		s := e.rooms[id]
+		out = append(out, RoomInfo{Room: s.room, Participants: s.viewers()})
+	}
+	return out
+}
+
+func (e *Engine) HasRoom(id string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	_, ok := e.rooms[id]
+	return ok
+}
+
+// SetPaused stops a room after its current round: the round in play settles as usual,
+// then no new round starts until the room is resumed. New picks are refused while paused.
+func (e *Engine) SetPaused(roomID string, paused bool) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	s, ok := e.rooms[roomID]
+	if !ok {
+		return ErrNoRoom
+	}
+	s.room.Paused = paused
+	return nil
+}
+
+// ActiveNow is how many people are watching any room right now.
+func (e *Engine) ActiveNow() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	seen := map[string]bool{}
+	anon := 0
+	for _, s := range e.rooms {
+		for sub := range s.subs {
+			if sub.UserID == "" {
+				anon++
+			} else {
+				seen[sub.UserID] = true
+			}
+		}
+	}
+	return len(seen) + anon
+}

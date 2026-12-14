@@ -86,6 +86,10 @@ export function App() {
   // Public pages first: they work signed in or out.
   if (parts[0] === 'investors') return <Suspense fallback={<div className="boot"><SkyvultLogo height={36} /></div>}><Investors signedIn={!!me} /></Suspense>
   if (me === undefined) return <div className="boot"><SkyvultLogo height={36} /></div>
+  // The link from the reset email works signed in or out; saving the new password ends every session.
+  if (parts[0] === 'reset') {
+    return <Auth key="reset" initial="newpass" resetToken={query.token} onSignedIn={u => { setMe(u); navigate('play') }} />
+  }
   if (!me) {
     return <Auth key={parts[0] ?? ''} initial={parts[0] === 'signup' ? 'signup' : 'signin'} referral={parts[0] === 'join' ? query.ref : undefined}
       onSignedIn={u => { setMe(u); navigate('play') }} />

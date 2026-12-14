@@ -257,6 +257,10 @@ export interface GameApi {
   signIn(input: SignInInput): Promise<User>
   signOut(): Promise<void>
   requestPasswordReset(email: string): Promise<void>
+  /** Set a new password with the token from the reset email. Signs out every session. */
+  confirmPasswordReset(token: string, password: string): Promise<void>
+  /** Sign in (or sign up) with the ID token from the Google button. */
+  signInWithGoogle(credential: string, referralCode?: string): Promise<User>
   updateProfile(patch: { name?: string }): Promise<User>
 
   getMe(): Promise<User>

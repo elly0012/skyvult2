@@ -683,6 +683,9 @@ html.is-auth, html.is-auth body { background: #10132a; }
 .auth__card .btn-ghost { min-height: 48px; justify-content: center; border-color: var(--line-2); }
 .auth__card .link { align-self: center; color: var(--muted); min-height: 40px; }
 .auth__card .accent-text { color: var(--sv-lime); }
+.google-btn { display: flex; justify-content: center; min-height: 44px; color-scheme: normal; }
+.auth__or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
+.auth__or::before, .auth__or::after { content: ""; flex: 1; height: 1px; background: var(--line-2); }
 .auth__sent { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 12px 0; }
 .auth__foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 16px; font-size: 12.5px; color: var(--faint); border-top: 1px solid var(--line); padding-top: 14px; }
 .auth__foot .link { color: var(--muted); min-height: 40px; }

@@ -52,6 +52,8 @@ export function createHttpApi(baseUrl: string): GameApi {
     signIn: input => post<User>('/auth/signin', input),
     signOut: () => post<void>('/auth/signout'),
     requestPasswordReset: email => post<void>('/auth/password-reset', { email }),
+    confirmPasswordReset: (token, password) => post<void>('/auth/password-reset/confirm', { token, password }),
+    signInWithGoogle: (credential, referralCode) => post<User>('/auth/google', { credential, referralCode }),
     updateProfile: body => patch<User>('/me', body),
 
     getMe: () => req<User>('/me'),

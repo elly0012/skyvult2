@@ -45,6 +45,8 @@ The wireframe showed screens, not rules. The mock uses these and the UI text dep
 | POST | `/api/auth/signin` | `{ email, password }` | `User` + session cookie |
 | POST | `/api/auth/signout` | | 204, clears the cookie |
 | POST | `/api/auth/password-reset` | `{ email }` | 204 **always** (never reveal whether the account exists) |
+| POST | `/api/auth/password-reset/confirm` | `{ token, password }` (token from the emailed `#/reset?token=…` link) | 204; the link is single-use, expires after 30 min, and every session of the account ends. 400 when expired/used |
+| POST | `/api/auth/google` | `{ credential, referralCode? }` (the ID token from Google's button) | `User` + session cookie. Signs in the Google account's player, links it to an account with the same verified email, or creates one (invite code applies then). 401 bad token, 409 email linked to another Google account, 503 when the server has no `GOOGLE_CLIENT_ID` |
 | PATCH | `/api/me` | `{ name? }` | `User` |
 | GET | `/api/me` | | `User` |
 | GET | `/api/rooms` | | `Room[]` |
@@ -159,8 +161,11 @@ Every balance change writes a ledger row with the balance after it.
 
 The front end is ready: player settings (Profile → Notifications), admin tools (Admin → Notifications:
 preview every template, send yourself a test, announcements, outbox), and the templates themselves in
-`src/notifications/templates.ts`. That file has no browser code, so **the server imports it as-is** to
-render the real messages (`renderEmail(id, data)` → `{ subject, text, html }`, `renderSms(id, data)` → `{ text, segments }`).
+`src/notifications/templates.ts`. The Go server has a port of it (`server/internal/notify/templates.go`)
+whose test renders every template with both and fails on any difference, so **change the two together**
+(`renderEmail(id, data)` → `{ subject, text, html }`, `renderSms(id, data)` → `{ text, segments }`).
+Server-only endpoints: `GET|POST /api/notifications/unsubscribe?t=…` (the one-click link in non-account emails)
+and `POST /api/webhooks/emailit` (bounces and complaints; signed with `EMAILIT_WEBHOOK_SECRET`).
 The mock (`src/api/mock.ts`, "Notifications") is the reference: it delivers into the outbox and nothing leaves the device.
 
 **When to send**

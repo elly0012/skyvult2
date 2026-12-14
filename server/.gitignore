@@ -1,2 +1,9 @@
 .env
 node_modules
+
+# Local database and build output
+*.db
+*.db-shm
+*.db-wal
+/data/
+/skyvult
