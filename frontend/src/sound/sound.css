@@ -1,0 +1,155 @@
+/* ── Sound settings ─────────────────────────────────────────────────── */
+.sound-settings { display: flex; flex-direction: column; gap: 12px; }
+.sound-settings__head { display: flex; align-items: center; justify-content: space-between; }
+.sound-settings__head h3 { margin: 0; display: inline-flex; align-items: center; gap: 8px; }
+.sound-settings .btn-ghost { align-self: flex-start; }
+.sound-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 140px) auto; align-items: center; gap: 12px; }
+.sound-row:first-of-type { grid-template-columns: minmax(0, 1fr) minmax(90px, 140px) 44px; }
+/* Phones: label + switch on one line, the slider full-width underneath. */
+@media (max-width: 599px) {
+  .sound-row, .sound-row:first-of-type { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
+  .sound-row .slider { grid-column: 1 / -1; grid-row: 2; }
+  .sound-row:first-of-type .sound-row__label { grid-column: 1 / -1; }
+}
+.sound-row__label { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.sound-row__label > svg { flex: none; color: var(--muted); }
+.sound-row__label > span { display: flex; flex-direction: column; min-width: 0; }
+.sound-row__label .small { line-height: 1.3; }
+.sound-row.is-off .sound-row__label { color: var(--muted); }
+
+.switch {
+  position: relative; width: 44px; height: 26px; flex: none; border-radius: 99px; border: 1px solid var(--line-2);
+  background: var(--surface-2); padding: 0; transition: background 0.25s var(--ease-standard), border-color 0.25s var(--ease-standard);
+}
+.switch__knob {
+  position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--muted);
+  transition: transform 0.3s var(--ease-out-expo), background 0.25s var(--ease-standard);
+}
+.switch.is-on { background: var(--accent); border-color: var(--accent); }
+.switch.is-on .switch__knob { transform: translateX(18px); background: #10132a; }
+.switch:active .switch__knob { width: 22px; }
+.switch.is-on:active .switch__knob { transform: translateX(14px); }
+
+.slider {
+  --v: 50%; -webkit-appearance: none; appearance: none; width: 100%; height: 24px; background: transparent; cursor: pointer; margin: 0;
+}
+.slider::-webkit-slider-runnable-track { height: 4px; border-radius: 99px; background: linear-gradient(90deg, var(--text) var(--v), var(--surface-3) var(--v)); }
+.slider::-moz-range-track { height: 4px; border-radius: 99px; background: var(--surface-3); }
+.slider::-moz-range-progress { height: 4px; border-radius: 99px; background: var(--text); }
+.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--text); border: 0; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }
+.slider::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--text); border: 0; }
+.slider:disabled { opacity: 0.35; cursor: default; }
+.slider:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+/* Sound lab */
+.sound-diag { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 12px 16px; }
+.sound-tile { gap: 6px; padding: 14px 8px; }
+.sound-tile > svg { color: var(--accent); }
+.sound-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ── Chat: compact, WhatsApp-style ──────────────────────────────────── */
+.chat-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.chat-head .screen__title { margin: 0; }
+.chat-tabs { --n: 2; display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--surface-1, rgba(255, 255, 255, 0.04)); border: 1px solid var(--line); }
+.chat-tabs a {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 9px; font-size: 13px; font-weight: 500;
+  color: var(--muted); text-decoration: none; transition: background 0.2s var(--ease-standard), color 0.2s var(--ease-standard);
+}
+.chat-tabs a.is-on { background: var(--surface-3); color: var(--text); }
+.chat-note { margin: 0; display: flex; gap: 6px; align-items: center; }
+
+.chat-box { padding: 8px 6px 8px 8px; }
+.convo { gap: 6px; }
+.convo__list { gap: 2px; padding: 2px 2px 2px 0; }
+.bubble {
+  display: flex; flex-direction: row; align-items: flex-start; gap: 6px; max-width: 86%; padding: 0; border: 0; background: none; border-radius: 0;
+  font-size: 14px; line-height: 1.35; animation: bubble 0.35s var(--ease-out-expo) backwards;
+}
+.bubble--mine { flex-direction: row-reverse; background: none; }
+.bubble--first { margin-top: 6px; }
+.bubble__body {
+  position: relative; display: block; min-width: 0; padding: 5px 9px 6px; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--line);
+}
+.bubble--first:not(.bubble--mine) .bubble__body { border-top-left-radius: 3px; }
+.bubble--first.bubble--mine .bubble__body { border-top-right-radius: 3px; }
+.bubble--mine .bubble__body { background: var(--surface-3); border-color: var(--line-2); }
+.bubble--team .bubble__body { border-color: rgba(193, 241, 98, 0.22); }
+.bubble__who { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 1px; }
+.bubble--team .bubble__who { color: var(--accent); }
+.bubble__text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Reserve room on the last line so the time tucks in beside the text, WhatsApp-style. */
+.bubble__spacer { display: inline-block; width: 40px; height: 1px; }
+.bubble__time { position: absolute; right: 8px; bottom: 4px; font-size: 10.5px; color: var(--faint); line-height: 1; font-variant-numeric: tabular-nums; }
+.bubble__avatar { width: 24px; flex: none; align-self: flex-start; margin-top: 1px; }
+.convo--group .bubble:not(.bubble--mine):not(.bubble--first) .bubble__avatar { height: 1px; }
+.bubble__more {
+  position: absolute; top: 2px; right: 2px; width: 22px; height: 20px; border: 0; border-radius: 6px; padding: 0; line-height: 1;
+  background: var(--surface-3); color: var(--muted); font-size: 14px; opacity: 0; transition: opacity 0.15s var(--ease-standard);
+}
+.bubble__body:hover .bubble__more, .bubble__more:focus-visible, .bubble__more[aria-expanded="true"] { opacity: 1; }
+@media (hover: none) { .bubble__more { opacity: 0.55; background: transparent; } }
+.bubble__menu {
+  position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; min-width: 170px; display: flex; flex-direction: column; padding: 4px;
+  border-radius: 10px; background: var(--surface-3); border: 1px solid var(--line-2); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  animation: pop 0.25s var(--ease-out-expo) both;
+}
+.bubble--mine .bubble__menu { left: auto; right: 0; }
+.bubble__menu--up { top: auto; bottom: calc(100% + 4px); }
+.bubble { position: relative; }
+.bubble.has-menu { z-index: 5; }
+.bubble__menu button { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 0; border-radius: 7px; background: none; color: var(--text); font-size: 13px; text-align: left; }
+.bubble__menu button:hover { background: var(--surface-2); }
+.bubble__menu > span { padding: 8px 10px; }
+.convo__error { margin: 0; font-size: 13px; }
+
+.composer { gap: 6px; align-items: flex-end; }
+.composer textarea {
+  padding: 8px 12px; border-radius: 20px; font-size: 14px; line-height: 1.4; min-height: 38px; max-height: 112px;
+  /* No scrollbar on the input, ever: it grows to 5 lines, then scrolls without a bar. */
+  overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none;
+}
+.composer textarea::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.composer__send { width: 38px; height: 38px; border-radius: 50%; flex: none; }
+
+/* WhatsApp-style scrollbar: a slim rounded thumb in a hairline track, shown while scrolling or hovering. */
+.convo__list { scrollbar-gutter: auto; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.convo__list:hover, .convo__list.is-scrolling, .convo__list:focus-visible { scrollbar-color: rgba(248, 250, 252, 0.28) transparent; }
+.convo__list::-webkit-scrollbar { width: 6px; }
+.convo__list::-webkit-scrollbar-track { background: transparent; margin: 4px 0; }
+.convo__list::-webkit-scrollbar-thumb { background: transparent; border: 0; border-radius: 99px; min-height: 40px; transition: background-color 0.3s; }
+.convo__list:hover::-webkit-scrollbar-thumb, .convo__list.is-scrolling::-webkit-scrollbar-thumb { background-color: rgba(248, 250, 252, 0.28); }
+.convo__list::-webkit-scrollbar-thumb:hover { background-color: rgba(248, 250, 252, 0.45); }
+.convo__list::-webkit-scrollbar-button { display: none; height: 0; }
+
+@media (min-width: 900px) {
+  .bubble { max-width: 70%; }
+}
+
+/* ── Scrollbars app-wide: slim WhatsApp-style thumb, no arrows, invisible track ── */
+* { scrollbar-width: thin; scrollbar-color: rgba(248, 250, 252, 0.2) transparent; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background-color: rgba(248, 250, 252, 0.2); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background-color: rgba(248, 250, 252, 0.4); }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+/* Typing fields never show a scrollbar. */
+textarea, input { scrollbar-width: none; }
+textarea::-webkit-scrollbar, input::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* ── Header music switch ─────────────────────────────────────────────── */
+.music-btn {
+  --lime: #c1f162;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-width: 40px; height: 40px; padding: 0 10px; border-radius: var(--r-sm);
+  border: 1px solid var(--line); background: transparent; color: var(--faint);
+  font: inherit; font-size: 13px; cursor: pointer;
+  transition: color 0.2s var(--ease-standard, ease), border-color 0.2s var(--ease-standard, ease), background 0.2s var(--ease-standard, ease);
+}
+.music-btn:hover { color: var(--muted); background: var(--surface); }
+.music-btn.is-on { color: var(--lime); border-color: rgba(193, 241, 98, 0.4); background: rgba(193, 241, 98, 0.07); }
+.music-btn:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+.music-btn:active { transform: scale(0.94); transition-duration: 0.12s; }
+.music-btn--wide { justify-content: flex-start; width: 100%; padding: 0 12px; margin-bottom: 6px; }
+@media (pointer: coarse) { .music-btn { min-width: 44px; height: 44px; } }
+@media (max-width: 360px) { .music-btn { min-width: 40px; height: 40px; padding: 0 8px; } }

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" stroke-linejoin="round" stroke-linecap="round">
+<title>Frog</title>
+<circle cx="64" cy="64" r="60" fill="#FF9479" stroke="#15162B" stroke-width="4"/>
+<path d="M21 58C12 35 38 15 56 33Q64 31 72 33C90 15 116 35 107 58C125 84 99 105 64 105C29 105 3 84 21 58Z" fill="#C5F768" stroke="#15162B" stroke-width="4"/>
+<path d="M21 82Q64 94 107 82C97 111 31 111 21 82Z" fill="#FFF5D8"/>
+<g><ellipse cx="40" cy="48" rx="16" ry="17" fill="#FFF5D8" stroke="#15162B" stroke-width="3.5"/><ellipse cx="41" cy="49" rx="9.6" ry="10.847999999999999" fill="#15162B"/><circle cx="43" cy="46" r="3.7" fill="#FFF5D8"/></g>
+<g><ellipse cx="88" cy="48" rx="16" ry="17" fill="#FFF5D8" stroke="#15162B" stroke-width="3.5"/><ellipse cx="87" cy="49" rx="9.6" ry="10.847999999999999" fill="#15162B"/><circle cx="89" cy="46" r="3.7" fill="#FFF5D8"/></g>
+<g><ellipse cx="31" cy="71" rx="8" ry="4" fill="#FF9479"/><circle cx="58" cy="64" r="2" fill="#15162B"/></g>
+<g transform="translate(128 0) scale(-1 1)"><ellipse cx="31" cy="71" rx="8" ry="4" fill="#FF9479"/><circle cx="58" cy="64" r="2" fill="#15162B"/></g>
+<path d="M42 76Q64 84 86 76Q82 94 64 94Q46 94 42 76Z" fill="#15162B" stroke="#15162B" stroke-width="3.5"/>
+<path d="M51 86Q64 81 77 86Q65 99 51 86Z" fill="#FF9479"/>
+<g><path d="M39 79L43 74" fill="none" stroke="#15162B" stroke-width="3"/></g>
+<g transform="translate(128 0) scale(-1 1)"><path d="M39 79L43 74" fill="none" stroke="#15162B" stroke-width="3"/></g>
+</svg>

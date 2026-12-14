@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" stroke-linejoin="round" stroke-linecap="round">
+<title>Owl</title>
+<circle cx="64" cy="64" r="60" fill="#C5F768" stroke="#15162B" stroke-width="4"/>
+<path d="M64 21Q46 21 37 27L20 21Q17 31 23 42C8 71 21 108 64 111C107 108 120 71 105 42Q111 31 108 21L91 27Q82 21 64 21Z" fill="#ADABFF" stroke="#15162B" stroke-width="4"/>
+<path d="M27 63C27 91 46 104 64 107C82 104 101 91 101 63Z" fill="#FFF5D8"/>
+<g><path d="M37 91L49 95L47 101Q42 99 37 91Z" fill="#ADABFF"/><path d="M51 94L61 97L59 104Q53 102 51 94Z" fill="#ADABFF"/></g>
+<g transform="translate(128 0) scale(-1 1)"><path d="M37 91L49 95L47 101Q42 99 37 91Z" fill="#ADABFF"/><path d="M51 94L61 97L59 104Q53 102 51 94Z" fill="#ADABFF"/></g>
+<path d="M50 32L59 35L56 41ZM59 29L69 29L64 38ZM78 32L69 35L72 41Z" fill="#15162B"/>
+<g><ellipse cx="43" cy="61" rx="22" ry="23" fill="#FFF5D8" stroke="#15162B" stroke-width="4"/><ellipse cx="45" cy="61" rx="12" ry="13.559999999999999" fill="#15162B"/><circle cx="47" cy="58" r="4.7" fill="#FFF5D8"/></g>
+<g><ellipse cx="85" cy="61" rx="22" ry="23" fill="#FFF5D8" stroke="#15162B" stroke-width="4"/><ellipse cx="83" cy="61" rx="12" ry="13.559999999999999" fill="#15162B"/><circle cx="85" cy="58" r="4.7" fill="#FFF5D8"/></g>
+<path d="M54 76Q64 62 74 76L64 89Z" fill="#FFA340" stroke="#15162B" stroke-width="3.5"/>
+<g><ellipse cx="37" cy="78" rx="5" ry="2.2" fill="#FF9479"/></g>
+<g transform="translate(128 0) scale(-1 1)"><ellipse cx="37" cy="78" rx="5" ry="2.2" fill="#FF9479"/></g>
+</svg>

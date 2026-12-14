@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F7F5EA" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+  <title>Help and scoring rules</title>
+  <circle cx="12" cy="12" r="9.5"/>
+  <path d="M8.82 9a3.2 3 0 0 1 6.36.28c0 2.93-3.18 2.35-3.18 4.82"/>
+  <circle cx="12" cy="17.25" r="1.16" fill="#C5F768" stroke="none"/>
+</svg>

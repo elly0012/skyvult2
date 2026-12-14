@@ -1,0 +1,214 @@
+{
+  "brand": "SoroFam",
+  "version": 1,
+  "stickers": [
+    {
+      "id": "soro",
+      "title": "Soro",
+      "group": "Moves",
+      "description": "Up",
+      "webp": "stickers/soro.webp",
+      "poster": "posters/soro.png",
+      "mp3": "sounds/soro.mp3",
+      "durationMs": 2000
+    },
+    {
+      "id": "fam",
+      "title": "Fam",
+      "group": "Moves",
+      "description": "Down",
+      "webp": "stickers/fam.webp",
+      "poster": "posters/fam.png",
+      "mp3": "sounds/fam.mp3",
+      "durationMs": 2000
+    },
+    {
+      "id": "lock-in",
+      "title": "Locked in",
+      "group": "Moves",
+      "description": "Choice locked",
+      "webp": "stickers/lock-in.webp",
+      "poster": "posters/lock-in.png",
+      "mp3": "sounds/lock-in.mp3",
+      "durationMs": 2000
+    },
+    {
+      "id": "reveal",
+      "title": "The reveal",
+      "group": "The reveal",
+      "description": "Next point",
+      "webp": "stickers/reveal.webp",
+      "poster": "posters/reveal.png",
+      "mp3": "sounds/reveal.mp3",
+      "durationMs": 2000
+    },
+    {
+      "id": "correct",
+      "title": "Right call",
+      "group": "The reveal",
+      "description": "Correct",
+      "webp": "stickers/correct.webp",
+      "poster": "posters/correct.png",
+      "mp3": "sounds/correct.mp3",
+      "durationMs": 2000
+    },
+    {
+      "id": "miss",
+      "title": "Miss",
+      "group": "The reveal",
+      "description": "Incorrect",
+      "webp": "stickers/miss.webp",
+      "poster": "posters/miss.png",
+      "mp3": "sounds/miss.mp3",
+      "durationMs": 2000
+    },
+    {
+      "id": "spark-spin",
+      "title": "Spark",
+      "group": "Sparks",
+      "description": "Points",
+      "webp": "stickers/spark-spin.webp",
+      "poster": "posters/spark-spin.png",
+      "mp3": "sounds/spark-spin.mp3",
+      "durationMs": 2000
+    },
+    {
+      "id": "refund",
+      "title": "Returned",
+      "group": "Sparks",
+      "description": "Round cancelled",
+      "webp": "stickers/refund.webp",
+      "poster": "posters/refund.png",
+      "mp3": "sounds/refund.mp3",
+      "durationMs": 2000
+    },
+    {
+      "id": "first-pick",
+      "title": "First pick",
+      "group": "Sparks",
+      "description": "Badge earned",
+      "webp": "stickers/first-pick.webp",
+      "poster": "posters/first-pick.png",
+      "mp3": "sounds/first-pick.mp3",
+      "durationMs": 2000
+    },
+    {
+      "id": "invite",
+      "title": "Invite",
+      "group": "Rooms",
+      "description": "Invitation sent",
+      "webp": "stickers/invite.webp",
+      "poster": "posters/invite.png",
+      "mp3": "sounds/invite.mp3",
+      "durationMs": 2000
+    },
+    {
+      "id": "room-chat",
+      "title": "Chat",
+      "group": "Rooms",
+      "description": "New message",
+      "webp": "stickers/room-chat.webp",
+      "poster": "posters/room-chat.png",
+      "mp3": "sounds/room-chat.mp3",
+      "durationMs": 2000
+    },
+    {
+      "id": "host",
+      "title": "Host",
+      "group": "Rooms",
+      "description": "Room host",
+      "webp": "stickers/host.webp",
+      "poster": "posters/host.png",
+      "mp3": "sounds/host.mp3",
+      "durationMs": 2000
+    },
+    {
+      "id": "owl-wow",
+      "title": "Wow",
+      "group": "Reactions",
+      "description": "Owl",
+      "webp": "stickers/owl-wow.webp",
+      "poster": "posters/owl-wow.png",
+      "mp3": "sounds/owl-wow.mp3",
+      "durationMs": 2000
+    },
+    {
+      "id": "frog-laugh",
+      "title": "Ha ha!",
+      "group": "Reactions",
+      "description": "Frog",
+      "webp": "stickers/frog-laugh.webp",
+      "poster": "posters/frog-laugh.png",
+      "mp3": "sounds/frog-laugh.mp3",
+      "durationMs": 2000
+    },
+    {
+      "id": "fox-wink",
+      "title": "Wink",
+      "group": "Reactions",
+      "description": "Fox",
+      "webp": "stickers/fox-wink.webp",
+      "poster": "posters/fox-wink.png",
+      "mp3": "sounds/fox-wink.mp3",
+      "durationMs": 2000
+    },
+    {
+      "id": "sky-scout",
+      "title": "Sky Scout",
+      "group": "The crew",
+      "description": "Welcome",
+      "webp": "stickers/sky-scout.webp",
+      "poster": "posters/sky-scout.png",
+      "mp3": "sounds/sky-scout.mp3",
+      "durationMs": 2000
+    },
+    {
+      "id": "ambassador",
+      "title": "Ambassador",
+      "group": "The crew",
+      "description": "Team badge",
+      "webp": "stickers/ambassador.webp",
+      "poster": "posters/ambassador.png",
+      "mp3": "sounds/ambassador.mp3",
+      "durationMs": 2000
+    },
+    {
+      "id": "champion",
+      "title": "Champion",
+      "group": "The crew",
+      "description": "Round recap",
+      "webp": "stickers/champion.webp",
+      "poster": "posters/champion.png",
+      "mp3": "sounds/champion.mp3",
+      "durationMs": 2000
+    }
+  ],
+  "ui": [
+    {
+      "id": "tap",
+      "title": "Tap",
+      "mp3": "sounds/tap.mp3"
+    },
+    {
+      "id": "back",
+      "title": "Back",
+      "mp3": "sounds/back.mp3"
+    },
+    {
+      "id": "pass",
+      "title": "Pass",
+      "mp3": "sounds/pass.mp3"
+    },
+    {
+      "id": "notice",
+      "title": "Notification",
+      "mp3": "sounds/notice.mp3"
+    }
+  ],
+  "music": {
+    "id": "lobby",
+    "mp3": "sounds/lobby.mp3",
+    "seconds": 16,
+    "bpm": 120
+  }
+}

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" stroke-linejoin="round" stroke-linecap="round">
+<title>Cat</title>
+<circle cx="64" cy="64" r="60" fill="#68DFCB" stroke="#15162B" stroke-width="4"/>
+<path d="M25 49L21 24Q20 18 27 21L50 34Q65 30 78 34L101 21Q108 18 107 24L103 49C122 83 95 106 64 106C33 106 6 83 25 49Z" fill="#15162B" stroke="#15162B" stroke-width="4"/>
+<g><path d="M29 31L42 39L31 45Z" fill="#FF9479"/><path d="M28 57Q36 46 47 48L44 52Q36 52 28 57Z" fill="#ADABFF"/></g>
+<g transform="translate(128 0) scale(-1 1)"><path d="M29 31L42 39L31 45Z" fill="#FF9479"/><path d="M28 57Q36 46 47 48L44 52Q36 52 28 57Z" fill="#ADABFF"/></g>
+<path d="M64 63C61 80 40 79 38 92Q64 112 90 92C88 79 67 80 64 63Z" fill="#FFF5D8"/>
+<g><ellipse cx="45" cy="64" rx="13" ry="14" fill="#FFD459" stroke="#15162B" stroke-width="3"/><ellipse cx="46" cy="63" rx="8" ry="9.04" fill="#15162B"/><circle cx="48" cy="60" r="3.1" fill="#FFF5D8"/></g>
+<g><ellipse cx="83" cy="64" rx="13" ry="14" fill="#FFD459" stroke="#15162B" stroke-width="3"/><ellipse cx="82" cy="63" rx="8" ry="9.04" fill="#15162B"/><circle cx="84" cy="60" r="3.1" fill="#FFF5D8"/></g>
+<path d="M57 80Q56 76 64 76Q72 76 71 80L64 86Z" fill="#FF9479" stroke="#15162B" stroke-width="2.5"/>
+<path d="M64 85V88Q58 94 53 88M64 88Q70 94 75 88" fill="none" stroke="#15162B" stroke-width="3"/>
+<g><path d="M31 78L14 75M32 84L16 87" fill="none" stroke="#15162B" stroke-width="3.5"/><path d="M33 78L24 77M34 84L25 85" fill="none" stroke="#FFF5D8" stroke-width="2.7"/></g>
+<g transform="translate(128 0) scale(-1 1)"><path d="M31 78L14 75M32 84L16 87" fill="none" stroke="#15162B" stroke-width="3.5"/><path d="M33 78L24 77M34 84L25 85" fill="none" stroke="#FFF5D8" stroke-width="2.7"/></g>
+</svg>

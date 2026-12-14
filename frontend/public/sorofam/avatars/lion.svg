@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" stroke-linejoin="round" stroke-linecap="round">
+<title>Lion</title>
+<circle cx="64" cy="64" r="60" fill="#ADABFF" stroke="#15162B" stroke-width="4"/>
+<path d="M64 13Q76 10 84 22Q98 20 102 34Q118 40 113 54Q125 66 113 78Q117 94 102 98Q97 111 82 108Q73 121 64 115Q54 121 46 108Q31 111 26 98Q11 94 15 78Q3 66 15 54Q10 40 26 34Q30 20 44 22Q52 10 64 13Z" fill="#FFA340" stroke="#15162B" stroke-width="4"/>
+<g><circle cx="35" cy="44" r="13" fill="#FFD459" stroke="#15162B" stroke-width="3.6"/><circle cx="35" cy="44" r="6" fill="#FF9479"/></g>
+<g transform="translate(128 0) scale(-1 1)"><circle cx="35" cy="44" r="13" fill="#FFD459" stroke="#15162B" stroke-width="3.6"/><circle cx="35" cy="44" r="6" fill="#FF9479"/></g>
+<path d="M64 32C40 32 29 46 28 65C26 89 44 105 64 105C84 105 102 89 100 65C99 46 88 32 64 32Z" fill="#FFD459" stroke="#15162B" stroke-width="4"/>
+<path d="M50 32Q59 29 69 32L76 39L68 38L71 44L58 41Z" fill="#FFA340"/>
+<g><ellipse cx="47" cy="62" rx="11" ry="13" fill="#FFF5D8" stroke="#15162B" stroke-width="3.5"/><ellipse cx="48" cy="62" rx="7" ry="7.909999999999999" fill="#15162B"/><circle cx="50" cy="59" r="2.7" fill="#FFF5D8"/></g>
+<g><ellipse cx="81" cy="62" rx="11" ry="13" fill="#FFF5D8" stroke="#15162B" stroke-width="3.5"/><ellipse cx="80" cy="62" rx="7" ry="7.909999999999999" fill="#15162B"/><circle cx="82" cy="59" r="2.7" fill="#FFF5D8"/></g>
+<path d="M64 75C46 68 37 81 47 91Q54 97 64 94Q74 97 81 91C91 81 82 68 64 75Z" fill="#FFF5D8"/>
+<path d="M54 76C52 71 76 71 74 76Q72 83 64 84Q56 83 54 76Z" fill="#15162B"/>
+<path d="M64 82L64 86Q56 94 51 86M64 86Q72 94 77 86" fill="none" stroke="#15162B" stroke-width="3"/>
+</svg>

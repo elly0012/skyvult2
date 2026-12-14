@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" stroke-linejoin="round" stroke-linecap="round">
+<title>Fox</title>
+<circle cx="64" cy="64" r="60" fill="#FFF5D8" stroke="#15162B" stroke-width="4"/>
+<path d="M26 56Q13 34 21 17Q42 21 51 36Q64 33 77 36Q86 21 107 17Q115 34 102 56L113 68L104 69L112 78Q94 96 72 103L64 108L56 103Q34 96 16 78L24 69L15 68Z" fill="#FF9479" stroke="#15162B" stroke-width="4"/>
+<g><path d="M26 28Q35 29 43 41L30 48Z" fill="#15162B"/><path d="M16 77Q48 69 64 88V106L55 102Q30 92 16 77Z" fill="#FFF5D8"/></g>
+<g transform="translate(128 0) scale(-1 1)"><path d="M26 28Q35 29 43 41L30 48Z" fill="#15162B"/><path d="M16 77Q48 69 64 88V106L55 102Q30 92 16 77Z" fill="#FFF5D8"/></g>
+<path d="M20 78Q40 97 55 101L64 106L73 101Q88 97 108 78" fill="none" stroke="#15162B" stroke-width="4"/>
+<g><path d="M34 53Q43 47 51 52" fill="none" stroke="#15162B" stroke-width="3.5"/></g>
+<g transform="translate(128 0) scale(-1 1)"><path d="M34 53Q43 47 51 52" fill="none" stroke="#15162B" stroke-width="3.5"/></g>
+<g><ellipse cx="45" cy="67" rx="10.8" ry="12" fill="#FFF5D8" stroke="#15162B" stroke-width="3.5"/><ellipse cx="46" cy="67" rx="6.8" ry="7.683999999999999" fill="#15162B"/><circle cx="48" cy="64" r="2.7" fill="#FFF5D8"/></g>
+<g><ellipse cx="83" cy="67" rx="10.8" ry="12" fill="#FFF5D8" stroke="#15162B" stroke-width="3.5"/><ellipse cx="82" cy="67" rx="6.8" ry="7.683999999999999" fill="#15162B"/><circle cx="84" cy="64" r="2.7" fill="#FFF5D8"/></g>
+<path d="M64 102Q56 102 53 93Q51 85 64 85Q77 85 75 93Q72 102 64 102Z" fill="#15162B"/>
+<path d="M59 91H63" fill="none" stroke="#FFF5D8" stroke-width="2.7"/>
+</svg>

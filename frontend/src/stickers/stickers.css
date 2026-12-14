@@ -1,0 +1,263 @@
+/*
+ * Sticker motion. 2D only, transform / opacity / stroke-dashoffset only, so it stays on the
+ * compositor on low-end phones. Every animation rests on the original drawing.
+ * Inside SVGs, `px` are the 128-unit viewBox units.
+ */
+.mo { display: block; overflow: visible; flex-shrink: 0; }
+.mo--rest *, .mo--rest { animation: none !important; }
+.sticker { display: block; object-fit: contain; }
+
+/* Hidden page: every CSS animation holds still (stickers swap to posters in JS). */
+:root[data-hidden] *, :root[data-hidden] *::before, :root[data-hidden] *::after { animation-play-state: paused !important; }
+
+/* 1. Spark coin: spin (2D squash through scaleX), hop, sparkles. 1.2 s. */
+.mo-coin__body { transform-box: view-box; transform-origin: 64px 64px; animation: coin-spin 1.2s both; }
+@keyframes coin-spin {
+  0% { transform: none; animation-timing-function: cubic-bezier(.2, .7, .3, 1); }
+  28% { transform: translateY(-16px) scaleX(0.06); }
+  44% { transform: translateY(-15px) scaleX(-1); animation-timing-function: cubic-bezier(.5, 0, .7, .4); }
+  62% { transform: translateY(-6px) scaleX(0.06); }
+  76% { transform: translateY(0) scale(1.1, 0.88); animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
+  89% { transform: translateY(-3px) scale(0.98, 1.03); }
+  100% { transform: none; }
+}
+.mo-spark { opacity: 0; transform-box: fill-box; transform-origin: center; animation: spark-pop 0.65s cubic-bezier(.2, .8, .3, 1) both; }
+@keyframes spark-pop {
+  0% { opacity: 0; transform: scale(0) rotate(-45deg); }
+  40% { opacity: 1; transform: scale(1.15) rotate(0); }
+  100% { opacity: 0; transform: scale(0.3) rotate(40deg); }
+}
+
+/* 2. Soro: compress, spring up, elastic landing; trails stream below. 0.9 s. */
+.mo-soro__arrow { transform-box: view-box; transform-origin: 64px 118px; animation: soro-spring 0.9s both; }
+@keyframes soro-spring {
+  0% { opacity: 0; transform: translateY(20px) scale(0.92, 0.8); animation-timing-function: cubic-bezier(.2, .9, .3, 1); }
+  26% { opacity: 1; transform: translateY(-16px) scale(0.92, 1.12); animation-timing-function: cubic-bezier(.5, 0, .8, .5); }
+  52% { transform: translateY(-6px) scale(1, 1); }
+  68% { transform: translateY(2px) scale(1.09, 0.89); animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
+  82% { transform: translateY(-2px) scale(0.98, 1.03); }
+  100% { transform: none; }
+}
+.mo-trail { opacity: 0; transform-box: fill-box; animation: trail 0.55s 0.08s ease-out both; }
+@keyframes trail {
+  0% { opacity: 0; transform: translateY(-14px) scaleY(0.4); }
+  30% { opacity: 0.9; transform: translateY(-4px) scaleY(1); }
+  100% { opacity: 0; transform: translateY(10px) scaleY(0.6); }
+}
+
+/* 3. Fam: drop, soft impact, settle. 0.9 s. */
+.mo-fam__arrow { transform-box: view-box; transform-origin: 64px 124px; animation: fam-drop 0.9s both; }
+@keyframes fam-drop {
+  0% { opacity: 0; transform: translateY(-30px); animation-timing-function: cubic-bezier(.55, 0, .9, .5); }
+  12% { opacity: 1; }
+  36% { transform: translateY(3px) scale(1.1, 0.86); animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
+  54% { transform: translateY(-7px) scale(0.97, 1.04); animation-timing-function: cubic-bezier(.5, 0, .8, .5); }
+  70% { transform: translateY(0) scale(1.03, 0.97); }
+  85% { transform: translateY(-1.5px); }
+  100% { transform: none; }
+}
+.mo-fam__impact { opacity: 0; transform-box: view-box; transform-origin: 64px 120px; animation: impact 0.5s 0.3s ease-out both; }
+@keyframes impact {
+  0% { opacity: 0; transform: scale(0.6); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.3); }
+}
+
+/* 4. Locked: shackle snaps down, body thuds, confirmation ripple. 0.8 s. */
+.mo-lock__shackle { transform-box: view-box; animation: shackle 0.8s both; }
+@keyframes shackle {
+  0%, 30% { transform: translateY(-13px); animation-timing-function: cubic-bezier(.6, 0, .9, .4); }
+  48% { transform: translateY(2px); animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
+  62% { transform: translateY(-1px); }
+  100% { transform: none; }
+}
+.mo-lock__body { transform-box: view-box; transform-origin: 64px 64px; animation: lock-thud 0.8s both; }
+@keyframes lock-thud {
+  0%, 46% { transform: none; }
+  56% { transform: scale(1.08, 0.93); }
+  72% { transform: scale(0.98, 1.02); }
+  100% { transform: none; }
+}
+.mo-lock__ripple { opacity: 0; transform-box: view-box; transform-origin: 64px 61px; animation: ripple 0.6s 0.38s ease-out both; }
+@keyframes ripple {
+  0% { opacity: 0.9; transform: scale(0.9); }
+  100% { opacity: 0; transform: scale(1.3); }
+}
+
+/* 5. Correct: disc pops, check draws. */
+.mo-pop { transform-box: view-box; transform-origin: 64px 64px; animation: disc-pop 0.5s cubic-bezier(.34, 1.56, .64, 1) both; }
+@keyframes disc-pop { 0% { opacity: 0; transform: scale(0.5); } 50% { opacity: 1; } }
+.mo-draw { stroke-dasharray: 100; animation: draw 0.42s 0.18s cubic-bezier(.2, .8, .3, 1) both; }
+@keyframes draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+
+/* 6. Incorrect: cross draws, then a calm, small shake. */
+.mo-miss__shake { transform-box: view-box; transform-origin: 64px 64px; animation: shake 0.5s 0.5s ease-in-out both; }
+@keyframes shake {
+  0%, 100% { transform: none; }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(4px); }
+  60% { transform: translateX(-2.5px); }
+  80% { transform: translateX(1px); }
+}
+.banner--miss { animation: nudge-x 0.5s 0.5s ease-in-out both; }
+@keyframes nudge-x { 25% { transform: translateX(-3px); } 50% { transform: translateX(2px); } 75% { transform: translateX(-1px); } }
+
+/* 7. Cancelled: return arrow sweeps once around. */
+.mo-return__arrow { transform-box: view-box; transform-origin: 64px 62px; animation: return-spin 0.95s cubic-bezier(.2, .8, .3, 1) both; }
+@keyframes return-spin { from { transform: rotate(360deg); } to { transform: none; } }
+
+/* 8. Badges: spring in once, metallic sheen + glints (flat shapes). Crown floats. Trophy bounces. */
+.badge-st { position: relative; display: inline-grid; place-items: center; flex-shrink: 0; }
+.badge-st > img { display: block; }
+.badge-st--new > img { animation: badge-spring 0.7s cubic-bezier(.34, 1.56, .64, 1) both; }
+@keyframes badge-spring { 0% { opacity: 0; transform: scale(0.2) rotate(-25deg); } 50% { opacity: 1; } 100% { transform: none; } }
+.badge-st__sheen { position: absolute; inset: 0; clip-path: circle(37% at 50% 42%); pointer-events: none; overflow: hidden; }
+.badge-st__sheen::before {
+  content: ''; position: absolute; top: -20%; bottom: -20%; left: 0; width: 30%;
+  background: rgba(255, 248, 230, 0.7); transform: translateX(-150%) skewX(-20deg);
+  animation: sheen 0.65s 0.55s ease-in-out both;
+}
+@keyframes sheen { to { transform: translateX(420%) skewX(-20deg); } }
+.glints { position: absolute; inset: -25%; width: 150%; height: 150%; overflow: visible; pointer-events: none; }
+.glint { opacity: 0; transform-box: fill-box; transform-origin: center; animation: spark-pop 0.7s both; }
+
+.mo-crown { display: block; transform-origin: 50% 100%; animation: crown-float 3.2s ease-in-out infinite; }
+@keyframes crown-float { 50% { transform: translateY(-2.5px) rotate(-5deg); } }
+.leader__avatar { position: relative; display: grid; flex-shrink: 0; }
+.leader__crown { position: absolute; top: -11px; left: 50%; translate: -50% 0; z-index: 1; }
+
+.trophy-bounce { transform-origin: 50% 100%; animation: trophy 1.1s 0.15s both; }
+@keyframes trophy {
+  0% { transform: none; }
+  14% { transform: scale(1.06, 0.9); }
+  34% { transform: translateY(-16px) scale(0.96, 1.05) rotate(-3deg); }
+  54% { transform: translateY(0) scale(1.05, 0.94); }
+  70% { transform: translateY(-6px) rotate(2deg); }
+  86% { transform: scale(1.02, 0.98); }
+  100% { transform: none; }
+}
+
+/* Balance: counted number + a floating difference chip. */
+.balance { position: relative; }
+.balance__delta {
+  position: absolute; left: 24px; top: calc(100% + 2px); padding: 1px 6px; z-index: 6; border-radius: 99px; pointer-events: none;
+  font-size: 11px; font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap;
+  animation: delta-float 1.3s cubic-bezier(.2, .8, .3, 1) both;
+}
+.balance__delta.is-gain { color: #10132a; background: var(--accent); }
+.balance__delta.is-loss { color: var(--text); background: #2a2a31; }
+/* Appears just under the number (never off-screen under the top edge) and drifts up into it. */
+@keyframes delta-float {
+  0% { opacity: 0; transform: translateY(8px) scale(0.8); }
+  15% { opacity: 1; transform: translateY(0) scale(1); }
+  75% { opacity: 1; transform: translateY(-3px); }
+  100% { opacity: 0; transform: translateY(-8px); }
+}
+
+/* Locked card: lock tucks into the ring's corner. */
+.wait-ring__center { position: relative; }
+.locked__lock { position: absolute; right: -18px; bottom: -16px; }
+
+/* Badge-earned toast. */
+.achievement {
+  position: fixed; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 64px); z-index: 30;
+  display: flex; align-items: center; gap: 12px; padding: 8px 16px 8px 8px; border-radius: 18px;
+  background: #171b38; border-color: rgba(193, 241, 98, 0.45); pointer-events: none;
+  animation: toast 3.6s cubic-bezier(.2, .8, .3, 1) both;
+}
+.achievement__text { display: flex; flex-direction: column; }
+.achievement__text b { font-weight: 600; }
+@keyframes toast {
+  0% { opacity: 0; transform: translate(-50%, -14px) scale(0.96); }
+  8% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  88% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -8px); }
+}
+@media (min-width: 960px) { .achievement { top: 24px; } }
+
+/* ── 10. Room reactions ─────────────────────────────────────────────── */
+/* Its own fixed-height row between the stats and the pick buttons: nothing is ever covered. */
+.react-row { position: relative; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 4px; }
+.react-btn {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px 6px 10px;
+  border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-weight: 500;
+  transition: background 0.2s var(--ease-standard), color 0.2s var(--ease-standard), transform 0.4s var(--ease-out-expo);
+}
+.react-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.react-btn:active:not(:disabled) { transform: scale(0.94); transition-duration: 0.12s; }
+.react-btn:disabled { cursor: default; }
+.react-lane {
+  flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 8px; overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent);
+}
+.react-chip {
+  flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 2px 10px 2px 2px; border-radius: 99px;
+  background: var(--surface); border: 1px solid var(--line); animation: chip-life 2.8s both;
+}
+.react-chip--mine { border-color: rgba(193, 241, 98, 0.4); }
+.react-chip__name { font-size: 12px; font-weight: 500; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes chip-life {
+  0% { opacity: 0; transform: translateY(10px) scale(0.8); }
+  10% { opacity: 1; transform: translateY(0) scale(1.04); animation-timing-function: ease-out; }
+  16% { transform: none; }
+  85% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-8px) scale(0.96); }
+}
+.react-row__error { position: absolute; right: 6px; top: 0; color: var(--down); font-size: 11px; }
+
+.picker { display: flex; flex-direction: column; gap: 12px; }
+.picker__tabs { -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); padding-right: 24px; }
+.picker__grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.picker__item {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px 6px; border-radius: 14px;
+  border: 1px solid transparent; background: var(--surface); color: var(--muted); font-weight: 500;
+  transition: background 0.2s var(--ease-standard), transform 0.4s var(--ease-out-expo), color 0.2s var(--ease-standard);
+}
+.picker__item:hover, .picker__item:focus-visible { background: var(--surface-2); color: var(--text); }
+.picker__item:active { transform: scale(0.94); transition-duration: 0.12s; }
+.picker__empty { text-align: center; padding: 28px 0; }
+.picker__note { text-align: center; }
+@media (min-width: 600px) { .picker__tabs { -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); padding-right: 24px; }
+.picker__grid { grid-template-columns: repeat(5, 1fr); } }
+
+/* ── Chat scrolling ─────────────────────────────────────────────────── */
+.convo__wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.convo__list {
+  --ft: 0px; --fb: 0px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: transparent transparent; scrollbar-gutter: stable;
+  transition: scrollbar-color 0.3s var(--ease-standard);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--ft), #000 calc(100% - var(--fb)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--ft), #000 calc(100% - var(--fb)), transparent 100%);
+}
+.convo__list.has-above { --ft: 22px; }
+.convo__list.has-below { --fb: 22px; }
+.convo__list:hover, .convo__list.is-scrolling, .convo__list:focus-visible { scrollbar-color: rgba(248, 250, 252, 0.22) transparent; }
+.convo__list:focus-visible { outline-offset: -2px; }
+/* Safari / older WebKit */
+.convo__list::-webkit-scrollbar { width: 10px; }
+.convo__list::-webkit-scrollbar-track { background: transparent; margin: 6px 0; }
+.convo__list::-webkit-scrollbar-thumb { background: transparent; border: 3px solid transparent; border-radius: 99px; background-clip: padding-box; }
+.convo__list:hover::-webkit-scrollbar-thumb, .convo__list.is-scrolling::-webkit-scrollbar-thumb { background-color: rgba(248, 250, 252, 0.22); }
+.convo__list::-webkit-scrollbar-thumb:hover { background-color: rgba(248, 250, 252, 0.36); }
+.convo__new {
+  position: absolute; left: 50%; bottom: 8px; translate: -50% 0; display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border: 0; border-radius: 99px; background: var(--accent); color: #10132a; font-size: 12px; font-weight: 600;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); animation: pop 0.4s var(--ease-out-expo) both;
+}
+
+/* ── Lab ────────────────────────────────────────────────────────────── */
+.lab { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.lab__tile { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 6px 10px; border-radius: var(--r-md); box-shadow: none; color: var(--muted); }
+.lab__tile:hover { background: var(--surface-2); }
+.lab__tile span { display: inline-flex; align-items: center; gap: 4px; }
+.lab__balance { display: flex; justify-content: space-between; align-items: center; padding-top: 22px; }
+.lab__btns { display: flex; gap: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* Rest on the original drawings; no looping, no flicker. */
+  *, *::before, *::after { animation-iteration-count: 1 !important; }
+  .mo *, .mo-crown, .badge-st > img, .trophy-bounce, .banner--miss { animation: none !important; }
+  .badge-st__sheen, .glints, .mo-spark, .mo-trail, .mo-fam__impact, .mo-lock__ripple { display: none; }
+  .mo-draw { stroke-dashoffset: 0; }
+}

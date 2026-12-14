@@ -1,0 +1,7 @@
+{
+  "name": "skyvult-server",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test notifications/*.test.ts" },
+  "engines": { "node": ">=22.6" }
+}

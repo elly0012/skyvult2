@@ -1,0 +1,137 @@
+/* ── Cross-browser + touch baseline ──────────────────────────────────── */
+html {
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%; /* iOS: no font inflation in landscape */
+  color-scheme: dark; /* native controls, autofill and scrollbars match the dark UI */
+}
+/* No 300 ms double-tap delay, no grey flash on tap (every control has its own :active state). */
+a, button, input, textarea, select, label, summary, [role="switch"], [role="tab"], [role="menuitem"] {
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+img, svg, canvas, video { max-width: 100%; }
+/* iOS Safari zooms the page when a field under 16px gets focus: keep touch fields at 16px. */
+@media (pointer: coarse) {
+  input, textarea, select { font-size: max(16px, 1em); }
+}
+/* Hover effects only where hovering exists (no "stuck" hover after a tap). */
+@media (hover: none) {
+  .balance-link:hover, .thread:hover, .lab__tile:hover, .bubble__menu button:hover { background: none; }
+}
+
+/* ── Bigger tap areas without changing the look ─────────────────────── */
+/* An invisible hit area around small controls (44 px is the comfortable minimum on touch). */
+.switch, .icon-btn--small { position: relative; } /* .bubble__more is already absolutely placed */
+@media (pointer: coarse) {
+  .switch::after, .bubble__more::after, .icon-btn--small::after { content: ""; position: absolute; inset: -9px; }
+  /* Touch: no hover to reveal it, so "⋯" sits just outside the bubble (never over the text or time). */
+  .bubble__more { width: 28px; height: 28px; top: 50%; right: -34px; translate: 0 -50%; opacity: 0.6; background: transparent; }
+  .bubble--mine .bubble__more { right: auto; left: -34px; }
+}
+.chat-tabs a { min-height: 36px; }
+button.pill { min-height: 32px; }
+.topbar .brand, .sidebar .brand { min-height: 40px; }
+.topbar .balance-link { min-height: 40px; align-items: center; }
+
+/* ── Small phones (≤ 360 px) ─────────────────────────────────────────── */
+@media (max-width: 360px) {
+  .topbar { padding-left: 12px; padding-right: 12px; }
+  .topbar__right { gap: 4px; }
+  .topbar .balance-link { padding: 4px 4px; }
+  .topbar .balance small, .topbar .tag--demo { display: none; } /* "PTS" and "demo" make room for the number */
+}
+
+/* ── Things that used to push the page sideways ─────────────────────── */
+.inbox { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 960px) { .inbox { grid-template-columns: 260px minmax(0, 1fr); } }
+.card--row > span { min-width: 0; overflow-wrap: anywhere; }
+.chat-head { min-width: 0; }
+
+/* ── Landscape phones: short screens ─────────────────────────────────── */
+@media (max-height: 480px) and (orientation: landscape) {
+  .tabbar { bottom: max(6px, env(safe-area-inset-bottom)); }
+  .tab { min-height: 40px; padding-top: 4px; padding-bottom: 3px; font-size: 0; gap: 0; } /* icons only */
+  .tab .badge { font-size: 11px; }
+  .app { max-width: 760px; }
+  .chart { height: max(150px, 42vh); }
+  .highlights { display: none; } /* the chart and pick buttons come first on a short screen */
+  .value-row .value { font-size: 34px; }
+  .chat-box { min-height: 260px; }
+  .convo__list { max-height: 62vh; }
+}
+
+/* ── Notches and rounded corners (viewport-fit=cover) ───────────────── */
+.topbar { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+.tabbar { width: min(500px, calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))); }
+
+/* ── Profile header on small phones ─────────────────────────────────── */
+.profile__avatar { flex: none; }
+.profile__who { min-width: 0; }
+.profile .balance { min-height: 40px; }
+@media (max-width: 380px) {
+  .profile { gap: 12px; padding: 16px; }
+  .profile__art { display: none; } /* decorative; the avatar and name need the room */
+}
+/* Hit areas sit above neighbours (bubbles no longer keep a transform after their entrance). */
+.bubble__more, .switch { z-index: 1; }
+
+/* ── Paint isolation ─────────────────────────────────────────────────── */
+/* The chart redraws every frame: its own layer, so nothing around it is repainted with it
+   (matters most on GPU-less / software-rendered browsers and low-end Android). */
+.chart canvas { will-change: transform; }
+/* Side panels and cards only ever paint inside themselves. */
+.rail > *, .sidebar { contain: layout paint; } /* not .decision: result particles fly past its edges */
+
+/* ── Top bar with the Skyvult logo: the logo, music button and avatar keep their size; the balance gives way ── */
+.topbar .brand, .topbar .avatar-btn, .topbar .music-btn { flex: none; }
+.topbar .balance-link { min-width: 0; }
+@media (max-width: 400px) { .topbar .skyvult-logo { height: 26px; width: auto; } }
+
+/* Volume sliders: thin track, finger-sized hit area. */
+@media (pointer: coarse) { .slider { height: 36px; } }
+.topbar .brand { margin-right: 6px; }
+
+/* ── Chat on phones: exactly the visible space, input pinned at the bottom ──
+   Between the top bar (~70px) and the floating tab bar (~92px); --vvh is the visible height
+   (it shrinks when the keyboard opens). Messages scroll inside; the page itself never grows. */
+@media (max-width: 959px) {
+  .screen--fill {
+    min-height: 0; padding-bottom: 8px;
+    height: calc(100vh - 162px); height: calc(var(--vvh, 100svh) - 162px);
+  }
+  .screen--fill .chat-box { min-height: 0; }
+  .screen--fill .convo__list { max-height: none; }
+  /* Typing: the tab bar steps aside so the input sits right above the keyboard. */
+  html.kb-open .tabbar { display: none; }
+  html.kb-open .main { padding-bottom: 8px; }
+  html.kb-open .screen--fill { height: calc(100vh - 78px); height: calc(var(--vvh, 100svh) - 78px); }
+}
+
+/* ── No zoom while typing ──
+   iOS Safari zooms the page into any focused field whose text is under 16px. Keep every field at
+   16px or more on touch screens. (Pinch-zoom stays allowed: no maximum-scale / user-scalable=no.) */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea, select { font-size: max(16px, 1em) !important; }
+}
+
+/* ── Offline strip ── */
+.offline {
+  position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 74px);
+  display: inline-flex; align-items: center; gap: 7px; max-width: calc(100% - 32px); white-space: nowrap;
+  padding: 7px 14px; border-radius: 99px; font-size: 13.5px; font-weight: 600;
+  color: #10132a; background: #ffd27a; box-shadow: 0 8px 24px rgba(16, 19, 42, 0.55);
+}
+@media (min-width: 960px) { .offline { top: 16px; } }
+
+/* ── Chat box: clearly selected when focused (keyboard and touch) ── */
+.composer textarea:focus { border-color: rgba(193, 241, 98, 0.55); box-shadow: 0 0 0 3px rgba(193, 241, 98, 0.16); }
+
+/* ── Phone held sideways: chart on the left, stats and Up / Down on the right ──
+   A landscape phone is ~390px tall: stacked, the pick buttons fell below the fold. */
+@media (max-width: 959px) and (max-height: 500px) and (orientation: landscape) {
+  .play { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); column-gap: 14px; align-items: start; }
+  .play > * { grid-column: 1 / -1; }
+  .play > .chart-card { grid-column: 1; grid-row: 1 / span 2; }
+  .play > .stats { grid-column: 2; grid-row: 1; flex-wrap: wrap; row-gap: 8px; }
+  .play > .decision { grid-column: 2; grid-row: 2; }
+  .chart-card .value-row .value { font-size: 30px; }
+  .chart { height: clamp(90px, calc(100vh - 290px), 200px); height: clamp(90px, calc(100svh - 290px), 200px); }
+}
