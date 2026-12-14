@@ -135,7 +135,7 @@ type HistoryRow struct {
 }
 
 func (s *Store) History(ctx context.Context, userID string, limit int) ([]HistoryRow, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT p.round_id, rm.name, r.settled_at, p.pick, r.outcome, r.open_value, r.close_value, p.delta
+	rows, err := s.R.QueryContext(ctx, `SELECT p.round_id, rm.name, r.settled_at, p.pick, r.outcome, r.open_value, r.close_value, p.delta
 		FROM predictions p JOIN rounds r ON r.id = p.round_id JOIN rooms rm ON rm.id = p.room_id
 		WHERE p.user_id = ? AND p.settled = 1 ORDER BY r.settled_at DESC LIMIT ?`, userID, limit)
 	if err != nil {
@@ -160,7 +160,7 @@ type LogRow struct {
 }
 
 func (s *Store) RoundLog(ctx context.Context, roomID, userID string, limit int) ([]LogRow, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.room_id, r.round_index, r.open_value, r.close_value, r.outcome, r.up, r.down, r.locked_at, r.settled_at,
+	rows, err := s.R.QueryContext(ctx, `SELECT r.id, r.room_id, r.round_index, r.open_value, r.close_value, r.outcome, r.up, r.down, r.locked_at, r.settled_at,
 		COALESCE(p.pick, ''), COALESCE(p.delta, 0)
 		FROM rounds r LEFT JOIN predictions p ON p.round_id = r.id AND p.user_id = ?
 		WHERE r.room_id = ? ORDER BY r.settled_at DESC LIMIT ?`, userID, roomID, limit)
@@ -189,7 +189,7 @@ type LedgerRow struct {
 }
 
 func (s *Store) Ledger(ctx context.Context, userID string, limit int) ([]LedgerRow, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, at, kind, label, amount, balance FROM ledger WHERE user_id = ? ORDER BY at DESC, rowid DESC LIMIT ?`, userID, limit)
+	rows, err := s.R.QueryContext(ctx, `SELECT id, at, kind, label, amount, balance FROM ledger WHERE user_id = ? ORDER BY at DESC, rowid DESC LIMIT ?`, userID, limit)
 	if err != nil {
 		return nil, err
 	}

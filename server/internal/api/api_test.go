@@ -318,3 +318,23 @@ func TestClientIPBehindProxy(t *testing.T) {
 		t.Fatalf("header trusted without a proxy: %s", ip)
 	}
 }
+
+func TestHashQueueAnswersBusy(t *testing.T) {
+	ts, _ := newServer(t)
+	// Fill every slot, as a sign-up rush would.
+	for range cap(hashSlots) {
+		hashSlots <- struct{}{}
+	}
+	defer func() {
+		for range cap(hashSlots) {
+			<-hashSlots
+		}
+	}()
+	c := newClient(t, ts)
+	start := time.Now()
+	var e userResp
+	code := c.do("POST", "/api/auth/signin", map[string]string{"email": "nobody@example.com", "password": "whatever-123"}, &e)
+	if code != 503 || !strings.Contains(e.Error, "try again") || time.Since(start) < hashWait {
+		t.Fatalf("busy: %d %q after %s", code, e.Error, time.Since(start))
+	}
+}

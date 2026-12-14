@@ -120,6 +120,7 @@ func run(log *slog.Logger) error {
 		PublicURL:      publicURL,
 		Notify:         nc,
 		Google:         gv,
+		LeaderboardTTL: 10 * time.Second,
 	}, st, eng, log)
 
 	go eng.Run(ctx)
@@ -133,6 +134,9 @@ func run(log *slog.Logger) error {
 			case <-time.After(time.Hour):
 				if err := st.DeleteExpiredSessions(ctx, time.Now().UnixMilli()); err != nil {
 					log.Error("clean sessions", "err", err)
+				}
+				if err := st.PruneScores(ctx, time.Now().UnixMilli()); err != nil {
+					log.Error("prune scores", "err", err)
 				}
 			}
 		}

@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -250,5 +251,88 @@ func drain(s *Sub) RoundState {
 		default:
 			return last
 		}
+	}
+}
+
+func drainAll(sub *Sub) []RoundState {
+	var out []RoundState
+	for {
+		select {
+		case st := <-sub.C:
+			out = append(out, st)
+		default:
+			return out
+		}
+	}
+}
+
+func TestBusyRoomUpdates(t *testing.T) {
+	e, st, start := newTestEngine(t)
+	ctx := context.Background()
+	alice, bob := addUser(t, st, 10_000), addUser(t, st, 10_000)
+	a1, leaveA1, _ := e.Subscribe("demo", alice.ID)
+	a2, leaveA2, _ := e.Subscribe("demo", alice.ID) // a second tab
+	b, leaveB, _ := e.Subscribe("demo", bob.ID)
+	anon, leaveAnon, _ := e.Subscribe("demo", "")
+	defer leaveB()
+	defer leaveAnon()
+	first := (<-b.C)
+	if first.Participants != 2 { // when Bob joined: Alice (two tabs, counted once) and Bob
+		t.Fatalf("Alice's two tabs count once: %d", first.Participants)
+	}
+	drainAll(a1)
+	drainAll(a2)
+	drainAll(anon)
+
+	// A pick is echoed to the picker's tabs at once, and to nobody else.
+	if err := e.Predict(ctx, alice, "demo", first.RoundID, "up", start.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	for _, sub := range []*Sub{a1, a2} {
+		got := drainAll(sub)
+		if len(got) != 1 || got[0].MyPick == nil || *got[0].MyPick != "up" {
+			t.Fatalf("picker's echo: %+v", got)
+		}
+	}
+	if got := drainAll(b); len(got) != 0 {
+		t.Fatalf("Bob got %d updates from Alice's pick", len(got))
+	}
+
+	// The next tick tells everyone, each with their own view, sharing encoded messages.
+	e.Step(ctx, start.Add(1400*time.Millisecond))
+	for _, c := range []struct {
+		sub  *Sub
+		user string
+	}{{a1, alice.ID}, {b, bob.ID}, {anon, ""}} {
+		got := drainAll(c.sub)
+		if len(got) != 1 {
+			t.Fatalf("%q: %d updates", c.user, len(got))
+		}
+		s := got[0]
+		if s.PointsAtRisk != 0.6 || s.Participants != 3 { // the demo stake is 60 hundredths
+			t.Fatalf("shared part: at risk %v, participants %d", s.PointsAtRisk, s.Participants)
+		}
+		if (c.user == alice.ID) != (s.MyPick != nil) {
+			t.Fatalf("%q sees pick %v", c.user, s.MyPick)
+		}
+		plain := s
+		plain.Encoded = nil
+		want, _ := json.Marshal(plain)
+		if string(s.Encoded) != string(want) {
+			t.Fatalf("encoded message differs from the state:\n%s\n%s", s.Encoded, want)
+		}
+	}
+
+	// Closing tabs: Alice still counts while one is open.
+	leaveA1()
+	leaveA1() // twice is harmless
+	e.Step(ctx, start.Add(1800*time.Millisecond))
+	if s := drainAll(b); s[len(s)-1].Participants != 3 {
+		t.Fatalf("after one tab closed: %d", s[len(s)-1].Participants)
+	}
+	leaveA2()
+	e.Step(ctx, start.Add(2200*time.Millisecond))
+	if s := drainAll(b); s[len(s)-1].Participants != 2 {
+		t.Fatalf("after both closed: %d (Alice's pick still counts if larger)", s[len(s)-1].Participants)
 	}
 }

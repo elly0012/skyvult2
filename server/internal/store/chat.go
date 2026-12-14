@@ -124,7 +124,7 @@ func (s *Store) AddCommunityMessage(ctx context.Context, m CommunityMessage) err
 // Community returns the latest `limit` messages that weren't removed, oldest first,
 // with each author's current name and avatar.
 func (s *Store) Community(ctx context.Context, limit int) ([]CommunityMessage, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, user_id, name, avatar, team, text, at FROM (
+	rows, err := s.R.QueryContext(ctx, `SELECT id, user_id, name, avatar, team, text, at FROM (
 		SELECT c.id, c.user_id, u.name, u.avatar, c.team, c.text, c.at, c.rowid AS rid
 		FROM community_messages c JOIN users u ON u.id = c.user_id
 		WHERE c.removed_at IS NULL ORDER BY c.at DESC, c.rowid DESC LIMIT ?

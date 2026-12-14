@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -76,19 +77,19 @@ func withPlayer(rows []store.Score, me store.Score) []store.Score {
 // GET /api/leaderboard?period=day|week|all — net points won over the last 24 h / 7 days / ever.
 // Works signed out; signed in, the caller is always included with isMe.
 func (s *Server) leaderboard(w http.ResponseWriter, r *http.Request) {
-	now := s.now()
-	var since int64
-	switch r.URL.Query().Get("period") {
-	case "day":
-		since = now.Add(-24 * time.Hour).UnixMilli()
-	case "week":
-		since = now.Add(-7 * 24 * time.Hour).UnixMilli()
-	case "all", "":
+	now := s.now().UnixMilli()
+	window := r.URL.Query().Get("period")
+	switch window {
+	case "day", "week", "all":
+	case "":
+		window = "all"
 	default:
 		writeError(w, 400, "Period must be day, week or all")
 		return
 	}
-	rows, err := s.store.Leaderboard(r.Context(), since)
+	rows, err := s.boards.get(r.Context(), window, s.now(), func() ([]store.Score, error) {
+		return s.store.Leaderboard(r.Context(), window, now)
+	})
 	if err != nil {
 		s.internal(w, r, err)
 		return
@@ -96,7 +97,7 @@ func (s *Server) leaderboard(w http.ResponseWriter, r *http.Request) {
 	var meID string
 	if u, err := s.currentUser(r); err == nil && u.Status == "active" {
 		meID = u.ID
-		me, err := s.store.PlayerScore(r.Context(), u.ID, since)
+		me, err := s.store.PlayerScore(r.Context(), u.ID, window, now) // always fresh: your own line
 		if err != nil {
 			s.internal(w, r, err)
 			return
@@ -104,6 +105,47 @@ func (s *Server) leaderboard(w http.ResponseWriter, r *http.Request) {
 		rows = withPlayer(rows, me)
 	}
 	writeJSON(w, 200, rank(rows, meID, leaderboardSize))
+}
+
+// boardCache keeps each leaderboard window for a few seconds: one query serves everyone
+// asking in that time, and only one request recomputes it (the others wait for that result).
+type boardCache struct {
+	ttl time.Duration
+	mu  sync.Mutex
+	by  map[string]*boardEntry
+}
+
+type boardEntry struct {
+	mu   sync.Mutex
+	at   time.Time
+	rows []store.Score
+}
+
+func (c *boardCache) get(ctx context.Context, window string, now time.Time, load func() ([]store.Score, error)) ([]store.Score, error) {
+	if c.ttl <= 0 {
+		return load()
+	}
+	c.mu.Lock()
+	if c.by == nil {
+		c.by = map[string]*boardEntry{}
+	}
+	e := c.by[window]
+	if e == nil {
+		e = &boardEntry{}
+		c.by[window] = e
+	}
+	c.mu.Unlock()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.rows != nil && now.Sub(e.at) < c.ttl {
+		return e.rows, nil
+	}
+	rows, err := load()
+	if err != nil {
+		return nil, err
+	}
+	e.rows, e.at = rows, now
+	return rows, nil
 }
 
 // ── Tournaments: free entry, badge prizes only (API.md) ──────────────────

@@ -16,6 +16,9 @@ published keys; set `GOOGLE_CLIENT_ID` here and `VITE_GOOGLE_CLIENT_ID` in the f
 See [`deploy/README.md`](../deploy/README.md): one VPS with Caddy in front, `./deploy/deploy.sh setup` once,
 then `./deploy/deploy.sh release` for every update. `skyvult backup <file>` copies the live database safely.
 
+### Load testing
+`go run ./cmd/loadtest` simulates many players; results and how to run it are in [`LOADTEST.md`](LOADTEST.md).
+
 ### Checks
 Run these before a release (install once with `go install honnef.co/go/tools/cmd/staticcheck@latest`
 `golang.org/x/vuln/cmd/govulncheck@latest github.com/securego/gosec/v2/cmd/gosec@latest`; they land in `~/go/bin`):
@@ -24,7 +27,7 @@ Run these before a release (install once with `go install honnef.co/go/tools/cmd
 go vet ./... && go test -race ./...
 staticcheck ./...          # bugs and dead code (staticcheck.conf: player-facing errors are sentences)
 govulncheck ./...          # known security holes in Go or our dependencies that our code reaches
-gosec -exclude=G104 ./...  # security patterns; G104 (an ignored error) is all deliberate cases here
+gosec -exclude=G104 -exclude-dir=cmd/loadtest ./...  # security patterns; G104 (ignored errors) are deliberate here
 ```
 Each `#nosec` comment says why that line is safe. The front end has `npm run lint` (ESLint, type-aware).
 

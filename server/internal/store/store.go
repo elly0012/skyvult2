@@ -16,25 +16,48 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-type Store struct{ DB *sql.DB }
+// Store has one connection for writes (SQLite allows one writer at a time) and a small pool
+// for reads. In WAL mode readers never wait for the writer, so a busy round's writes don't
+// hold up sign-ins, wallets or the leaderboard, and a slow read doesn't hold up the game.
+type Store struct {
+	DB *sql.DB // writes, and reads that must see the same transaction
+	R  *sql.DB // read-only queries
+}
+
+const readers = 4
 
 // Open opens (and creates or migrates) the database at path. ":memory:" works for tests.
 func Open(path string) (*Store, error) {
-	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
-	db, err := sql.Open("sqlite", dsn)
+	pragmas := "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)"
+	db, err := sql.Open("sqlite", "file:"+path+pragmas)
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	s := &Store{DB: db}
+	s := &Store{DB: db, R: db}
 	if err := s.migrate(context.Background()); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	if path != ":memory:" { // each :memory: connection would be a separate, empty database
+		r, err := sql.Open("sqlite", "file:"+path+pragmas+"&_pragma=query_only(1)")
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+		r.SetMaxOpenConns(readers)
+		r.SetMaxIdleConns(readers)
+		s.R = r
+	}
 	return s, nil
 }
 
-func (s *Store) Close() error { return s.DB.Close() }
+func (s *Store) Close() error {
+	if s.R != s.DB {
+		s.R.Close()
+	}
+	return s.DB.Close()
+}
 
 // Points are stored as hundredths (0.60 pts = 60) so sums never drift.
 const schema = `
@@ -119,7 +142,7 @@ var seedRooms = []Room{
 }
 
 func (s *Store) migrate(ctx context.Context) error {
-	for _, part := range []string{schema, competeSchema, shopSchema, chatSchema, adminSchema, notifySchema} {
+	for _, part := range []string{schema, competeSchema, shopSchema, chatSchema, adminSchema, notifySchema, scoresSchema} {
 		if _, err := s.DB.ExecContext(ctx, part); err != nil {
 			return err
 		}
@@ -129,6 +152,9 @@ func (s *Store) migrate(ctx context.Context) error {
 		return err
 	}
 	if _, err := s.DB.ExecContext(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS users_google ON users(google_sub) WHERE google_sub IS NOT NULL`); err != nil {
+		return err
+	}
+	if err := s.backfillScores(ctx); err != nil {
 		return err
 	}
 	for i, r := range seedRooms {

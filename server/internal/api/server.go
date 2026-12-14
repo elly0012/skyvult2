@@ -25,6 +25,8 @@ type Config struct {
 	AdminEmails map[string]bool
 	// TrustedOrigins may call the API cross-origin (e.g. a separate front-end host).
 	TrustedOrigins []string
+	// LeaderboardTTL is how long a leaderboard is reused before it's recomputed (0: never reused).
+	LeaderboardTTL time.Duration
 	// Google verifies Google Sign-In tokens; nil turns Google sign-in off.
 	Google *google.Verifier
 	// Notify holds the email/SMS provider settings.
@@ -36,6 +38,7 @@ type Config struct {
 }
 
 type Server struct {
+	boards boardCache
 	cfg    Config
 	store  *store.Store
 	engine *game.Engine
@@ -50,7 +53,7 @@ type Server struct {
 }
 
 func New(cfg Config, st *store.Store, eng *game.Engine, log *slog.Logger) *Server {
-	s := &Server{cfg: cfg, store: st, engine: eng, log: log, users: newUserHub(), limits: newLimiter(), now: time.Now,
+	s := &Server{cfg: cfg, boards: boardCache{ttl: cfg.LeaderboardTTL}, store: st, engine: eng, log: log, users: newUserHub(), limits: newLimiter(), now: time.Now,
 		chat: chatFeed{newFeed()}, community: communityFeed{newFeed()}}
 	eng.UsersChanged = s.pushUsers
 	eng.InviteRewarded = s.inviteRewarded

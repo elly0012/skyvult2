@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"net/http"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -47,9 +48,39 @@ const (
 func hashPassword(pw string) string {
 	salt := make([]byte, 16)
 	rand.Read(salt)
-	key := argon2.IDKey([]byte(pw), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	key := argonKey([]byte(pw), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
 	b64 := base64.RawStdEncoding
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, argonMemory, argonTime, argonThreads, b64.EncodeToString(salt), b64.EncodeToString(key))
+}
+
+func argonKey(pw, salt []byte, t, m uint32, p uint8, n uint32) []byte {
+	return argon2.IDKey(pw, salt, t, m, p, n)
+}
+
+// hashSlots caps how many password hashes (sign-up, sign-in, new password) run at once: each
+// takes ~19 MB and ~25 ms of a core on purpose. In a load-test sign-up rush (50 a second on
+// 2 cores) unlimited hashing used 2.4 GB and froze the live rounds; one slot per core still
+// froze them at the peak. Half the cores keeps the game smooth for people already playing,
+// and sign-ups queue instead.
+var hashSlots = make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/2))
+
+const hashWait = 8 * time.Second
+
+// hashSlot waits for a hashing slot. If the visitor leaves, or the queue is longer than
+// hashWait, it answers 503 and returns ok=false; otherwise call release when done.
+func (s *Server) hashSlot(w http.ResponseWriter, r *http.Request) (release func(), ok bool) {
+	t := time.NewTimer(hashWait)
+	defer t.Stop()
+	select {
+	case hashSlots <- struct{}{}:
+		return func() { <-hashSlots }, true
+	case <-r.Context().Done():
+		return nil, false // nobody is waiting for the answer
+	case <-t.C:
+		w.Header().Set("Retry-After", "10")
+		writeError(w, http.StatusServiceUnavailable, "Lots of people are joining right now. Please try again in a moment")
+		return nil, false
+	}
 }
 
 func checkPassword(pw, encoded string) bool {
@@ -71,7 +102,7 @@ func checkPassword(pw, encoded string) bool {
 	if err1 != nil || err2 != nil || len(salt) < 8 || len(want) < 16 || len(want) > 64 || t < 1 || t > 10 || p < 1 || m < 8*1024 || m > 256*1024 {
 		return false
 	}
-	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want))) // #nosec G115 -- 16..64, checked above
+	got := argonKey([]byte(pw), salt, t, m, p, uint32(len(want))) // #nosec G115 -- 16..64, checked above
 	return subtle.ConstantTimeCompare(got, want) == 1
 }
 
@@ -184,7 +215,13 @@ func (s *Server) signUp(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	u, err := s.createAccount(r.Context(), name, email, hashPassword(in.Password), "", inviter, code)
+	release, ok := s.hashSlot(w, r)
+	if !ok {
+		return
+	}
+	hash := hashPassword(in.Password)
+	release()
+	u, err := s.createAccount(r.Context(), name, email, hash, "", inviter, code)
 	if errors.Is(err, store.ErrDuplicate) {
 		writeError(w, http.StatusConflict, "There's already an account with that email — sign in instead")
 		return
@@ -287,12 +324,17 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, r, err)
 		return
 	}
-	if u == nil {
-		checkPassword(in.Password, dummyHash)
-		writeError(w, http.StatusUnauthorized, "Wrong email or password")
+	release, ok := s.hashSlot(w, r)
+	if !ok {
 		return
 	}
-	if !checkPassword(in.Password, u.PassHash) {
+	hash := dummyHash // an unknown email takes as long as a wrong password
+	if u != nil {
+		hash = u.PassHash
+	}
+	match := checkPassword(in.Password, hash)
+	release()
+	if u == nil || !match {
 		writeError(w, http.StatusUnauthorized, "Wrong email or password")
 		return
 	}

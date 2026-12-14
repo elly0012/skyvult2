@@ -9,11 +9,13 @@ import (
 	"context"
 	crand "crypto/rand"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"math"
 	"math/rand/v2"
+	"strconv"
 	"sync"
 	"time"
 
@@ -58,6 +60,10 @@ type RoundState struct {
 	PointsAtRisk float64  `json:"pointsAtRisk"`
 	MyPick       *string  `json:"myPick"`
 	Result       *Result  `json:"result"`
+
+	// Encoded is this state as JSON, made once per broadcast for everyone who sees the same
+	// thing (most viewers do), so the live feeds don't each encode it again.
+	Encoded []byte `json:"-"`
 }
 
 type pick struct {
@@ -76,6 +82,7 @@ type round struct {
 	outcome     string
 	picks       map[string]pick
 	deltas      map[string]int64
+	staked      int64 // sum of picks' stakes, kept as picks arrive
 }
 
 type sim struct {
@@ -84,6 +91,10 @@ type sim struct {
 	ticks []Tick
 	round round
 	subs  map[*Sub]struct{}
+	// Viewer counts kept as people come and go: signed-in players count once however many
+	// tabs they have open.
+	users map[string]int
+	anon  int
 }
 
 // Sub is one live viewer of a room. Messages are full snapshots, so a slow viewer just
@@ -135,7 +146,7 @@ func (e *Engine) Load(ctx context.Context, now time.Time) error {
 	defer e.mu.Unlock()
 	ms := now.UnixMilli()
 	for _, r := range rooms {
-		s := &sim{room: r, value: 100, subs: map[*Sub]struct{}{}}
+		s := &sim{room: r, value: 100, subs: map[*Sub]struct{}{}, users: map[string]int{}}
 		for i := MaxTicks; i > 0; i-- {
 			s.value = e.step(s.value, r.Volatility)
 			s.ticks = append(s.ticks, Tick{T: ms - int64(i)*TickEvery.Milliseconds(), V: s.value})
@@ -280,6 +291,9 @@ func (e *Engine) settle(ctx context.Context, s *sim, now int64) ([]string, []rew
 			if p.choice == "pass" {
 				continue
 			}
+			if err := store.AddScore(ctx, tx, uid, delta, now); err != nil {
+				return err
+			}
 			changed = append(changed, uid)
 			if _, err := store.AddBadge(ctx, tx, uid, "First pick"); err != nil {
 				return err
@@ -382,7 +396,15 @@ func (e *Engine) Predict(ctx context.Context, u *store.User, roomID, roundID, ch
 		return err
 	}
 	r.picks[u.ID] = pick{choice: choice, stake: stake}
-	e.broadcast(s, now)
+	r.staked += stake
+	// Only the player who picked needs to see it straight away (their screen waits for it).
+	// Everyone else gets the new count with the next tick, at most 400 ms later: sending the
+	// whole room an update per pick made a busy round cost viewers × picks updates.
+	for sub := range s.subs {
+		if sub.UserID == u.ID {
+			e.sendTo(sub, e.stateFor(s, u.ID, now))
+		}
+	}
 	return nil
 }
 
@@ -397,54 +419,88 @@ func (e *Engine) Subscribe(roomID, userID string) (*Sub, func(), error) {
 	}
 	sub := &Sub{UserID: userID, C: make(chan RoundState, 4)}
 	s.subs[sub] = struct{}{}
+	if userID == "" {
+		s.anon++
+	} else {
+		s.users[userID]++
+	}
 	sub.C <- e.stateFor(s, userID, time.Now().UnixMilli())
 	return sub, func() {
 		e.mu.Lock()
+		defer e.mu.Unlock()
+		if _, ok := s.subs[sub]; !ok {
+			return
+		}
 		delete(s.subs, sub)
-		e.mu.Unlock()
+		if userID == "" {
+			s.anon--
+		} else if s.users[userID]--; s.users[userID] <= 0 {
+			delete(s.users, userID)
+		}
 	}, nil
 }
 
+// broadcast sends every viewer the current state. Viewers who see the same thing (same pick,
+// same result) share one encoded message: a room has a handful of variants, not one per viewer.
 func (e *Engine) broadcast(s *sim, now int64) {
+	base := e.sharedState(s, now)
+	encoded := map[string][]byte{}
 	for sub := range s.subs {
-		st := e.stateFor(s, sub.UserID, now)
-		select {
-		case sub.C <- st:
-		default: // viewer is behind; the next snapshot replaces this one
+		st := e.personal(s, base, sub.UserID)
+		key := "-"
+		if st.MyPick != nil {
+			key = *st.MyPick
 		}
+		if st.Result != nil {
+			key += "|" + strconv.FormatFloat(st.Result.MyDelta, 'f', -1, 64)
+		}
+		b, ok := encoded[key]
+		if !ok {
+			var err error
+			if b, err = json.Marshal(st); err != nil {
+				e.log.Error("encode round state", "err", err)
+				return
+			}
+			encoded[key] = b
+		}
+		st.Encoded = b
+		e.sendTo(sub, st)
 	}
 }
 
-func (s *sim) viewers() int {
-	seen := map[string]bool{}
-	anon := 0
-	for sub := range s.subs {
-		if sub.UserID == "" {
-			anon++
-		} else {
-			seen[sub.UserID] = true
-		}
+func (e *Engine) sendTo(sub *Sub, st RoundState) {
+	select {
+	case sub.C <- st:
+	default: // viewer is behind; the next snapshot replaces this one
 	}
-	return len(seen) + anon
 }
+
+func (s *sim) viewers() int { return len(s.users) + s.anon }
 
 func (e *Engine) stateFor(s *sim, userID string, now int64) RoundState {
+	return e.personal(s, e.sharedState(s, now), userID)
+}
+
+// sharedState is the part of the state that's the same for every viewer.
+func (e *Engine) sharedState(s *sim, now int64) RoundState {
 	r := &s.round
-	var staked int64
-	for _, p := range r.picks {
-		staked += p.stake
-	}
 	st := RoundState{
 		RoomID: s.room.ID, RoundID: r.id, RoundIndex: r.index, RoundsTotal: s.room.RoundsPerSession,
 		Phase: r.phase, PhaseEndsAt: r.phaseEndsAt, ServerNow: now,
 		Ticks:        s.ticks,
 		Participants: max(s.viewers(), len(r.picks)),
-		PointsAtRisk: float64(staked) / 100,
+		PointsAtRisk: float64(r.staked) / 100,
 	}
 	if r.phase != "open" {
 		ov, la := r.openValue, r.lockedAt
 		st.OpenValue, st.LockedAt = &ov, &la
 	}
+	return st
+}
+
+// personal adds what only this viewer sees: their pick and their result.
+func (e *Engine) personal(s *sim, st RoundState, userID string) RoundState {
+	r := &s.round
 	if p, ok := r.picks[userID]; ok && userID != "" {
 		c := p.choice
 		st.MyPick = &c
@@ -499,13 +555,10 @@ func (e *Engine) ActiveNow() int {
 	seen := map[string]bool{}
 	anon := 0
 	for _, s := range e.rooms {
-		for sub := range s.subs {
-			if sub.UserID == "" {
-				anon++
-			} else {
-				seen[sub.UserID] = true
-			}
+		for id := range s.users {
+			seen[id] = true
 		}
+		anon += s.anon
 	}
 	return len(seen) + anon
 }

@@ -2,11 +2,14 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/elly0012/skyvult2/server/internal/game"
+	"github.com/elly0012/skyvult2/server/internal/store"
 )
 
 func signUp(t *testing.T, c *client, name, email string) userResp {
@@ -167,5 +170,29 @@ func TestLeaderboardAndTournaments(t *testing.T) {
 	}
 	if code := dave.do("POST", "/api/tournaments/"+id+"/join", nil, &e); code != 409 || e.Error != "This tournament has finished" {
 		t.Fatalf("join finished: %d %q", code, e.Error)
+	}
+}
+
+func TestBoardCache(t *testing.T) {
+	c := boardCache{ttl: 10 * time.Second}
+	calls := 0
+	load := func() ([]store.Score, error) { calls++; return []store.Score{{UserID: fmt.Sprint(calls)}}, nil }
+	t0 := time.Unix(1_800_000_000, 0)
+	ctx := context.Background()
+	a, _ := c.get(ctx, "day", t0, load)
+	b, _ := c.get(ctx, "day", t0.Add(9*time.Second), load)
+	w, _ := c.get(ctx, "week", t0, load)
+	d, _ := c.get(ctx, "day", t0.Add(11*time.Second), load)
+	if a[0].UserID != "1" || b[0].UserID != "1" || w[0].UserID != "2" || d[0].UserID != "3" {
+		t.Fatalf("cache: %v %v %v %v", a, b, w, d)
+	}
+	var wg sync.WaitGroup
+	for range 50 { // a crowd at expiry: one load
+		wg.Add(1)
+		go func() { defer wg.Done(); c.get(ctx, "all", t0, load) }()
+	}
+	wg.Wait()
+	if calls != 4 {
+		t.Fatalf("%d loads for 50 simultaneous requests", calls-3)
 	}
 }

@@ -65,7 +65,14 @@ func (s *Server) wsRoom(w http.ResponseWriter, r *http.Request) {
 		case <-ctx.Done():
 			return
 		case st := <-sub.C:
-			if err := send(ctx, c, st); err != nil {
+			if st.Encoded != nil {
+				wctx, cancel := context.WithTimeout(ctx, writeTimeout)
+				err := c.Write(wctx, websocket.MessageText, st.Encoded)
+				cancel()
+				if err != nil {
+					return
+				}
+			} else if err := send(ctx, c, st); err != nil {
 				return
 			}
 		}

@@ -54,7 +54,7 @@ func scanUser(row scanner) (*User, error) {
 }
 
 func (s *Store) UserByID(ctx context.Context, id string) (*User, error) {
-	return scanUser(s.DB.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE id = ?`, id))
+	return scanUser(s.R.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE id = ?`, id))
 }
 
 func (s *Store) UserByEmail(ctx context.Context, email string) (*User, error) {
@@ -140,7 +140,7 @@ func (s *Store) CreateSession(ctx context.Context, userID string, now, expires i
 }
 
 func (s *Store) UserBySession(ctx context.Context, token string, now int64) (*User, error) {
-	return scanUser(s.DB.QueryRowContext(ctx, `SELECT `+userCols+` FROM users
+	return scanUser(s.R.QueryRowContext(ctx, `SELECT `+userCols+` FROM users
 		WHERE id = (SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?)`, hashToken(token), now))
 }
 

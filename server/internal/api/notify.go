@@ -386,7 +386,13 @@ func (s *Server) confirmPasswordReset(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "That password is too long")
 		return
 	}
-	userID, err := s.store.UseReset(r.Context(), in.Token, hashPassword(in.Password), s.now().UnixMilli())
+	release, ok := s.hashSlot(w, r)
+	if !ok {
+		return
+	}
+	hash := hashPassword(in.Password)
+	release()
+	userID, err := s.store.UseReset(r.Context(), in.Token, hash, s.now().UnixMilli())
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, 400, "That reset link has expired or was already used — ask for a new one")
 		return

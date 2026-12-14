@@ -45,21 +45,32 @@ type Score struct {
 
 // Leaderboard ranks active players by net points from picks made at or after since,
 // best first (ties: more rounds first, then name).
-func (s *Store) Leaderboard(ctx context.Context, since int64) ([]Score, error) {
-	return queryScores(ctx, s.DB, `SELECT u.id, u.name, COALESCE(u.country, ''), SUM(p.delta), COUNT(*), SUM(p.delta > 0)
-		FROM predictions p JOIN users u ON u.id = p.user_id
-		WHERE p.settled = 1 AND p.pick != 'pass' AND p.at >= ? AND u.status = 'active'
+// Leaderboard ranks active players over a window ("day" = the last 24 hours, "week" = the
+// last 7 days, "all"), from the running score tables: a few rows per player, however many
+// picks there were.
+func (s *Store) Leaderboard(ctx context.Context, window string, now int64) ([]Score, error) {
+	period, from, err := scoreWindow(window, now)
+	if err != nil {
+		return nil, err
+	}
+	return queryScores(ctx, s.R, `SELECT u.id, u.name, COALESCE(u.country, ''), SUM(sc.net), SUM(sc.rounds), SUM(sc.wins)
+		FROM scores sc JOIN users u ON u.id = sc.user_id
+		WHERE sc.period = ? AND sc.bucket >= ? AND u.status = 'active'
 		GROUP BY u.id
-		ORDER BY SUM(p.delta) DESC, COUNT(*) DESC, u.name`, since)
+		ORDER BY SUM(sc.net) DESC, SUM(sc.rounds) DESC, u.name`, period, from)
 }
 
 // PlayerScore is one player's line for the same window (zero if they didn't play).
-func (s *Store) PlayerScore(ctx context.Context, userID string, since int64) (Score, error) {
+func (s *Store) PlayerScore(ctx context.Context, userID, window string, now int64) (Score, error) {
+	period, from, err := scoreWindow(window, now)
+	if err != nil {
+		return Score{}, err
+	}
 	sc := Score{UserID: userID}
-	err := s.DB.QueryRowContext(ctx, `SELECT u.name, COALESCE(u.country, ''),
-		COALESCE(SUM(p.delta), 0), COUNT(p.round_id), COALESCE(SUM(p.delta > 0), 0)
-		FROM users u LEFT JOIN predictions p ON p.user_id = u.id AND p.settled = 1 AND p.pick != 'pass' AND p.at >= ?
-		WHERE u.id = ? GROUP BY u.id`, since, userID).Scan(&sc.Name, &sc.Country, &sc.Net, &sc.Rounds, &sc.Wins)
+	err = s.R.QueryRowContext(ctx, `SELECT u.name, COALESCE(u.country, ''),
+		COALESCE(SUM(sc.net), 0), COALESCE(SUM(sc.rounds), 0), COALESCE(SUM(sc.wins), 0)
+		FROM users u LEFT JOIN scores sc ON sc.user_id = u.id AND sc.period = ? AND sc.bucket >= ?
+		WHERE u.id = ? GROUP BY u.id`, period, from, userID).Scan(&sc.Name, &sc.Country, &sc.Net, &sc.Rounds, &sc.Wins)
 	if errors.Is(err, sql.ErrNoRows) {
 		return sc, ErrNotFound
 	}
@@ -102,7 +113,7 @@ func scanTournament(row scanner) (*Tournament, error) {
 
 // Tournaments lists everything not finished, plus those that ended at or after finishedSince.
 func (s *Store) Tournaments(ctx context.Context, userID string, finishedSince int64) ([]*Tournament, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+tournamentCols+` FROM tournaments t WHERE t.ends_at >= ? ORDER BY t.starts_at`, userID, finishedSince)
+	rows, err := s.R.QueryContext(ctx, `SELECT `+tournamentCols+` FROM tournaments t WHERE t.ends_at >= ? ORDER BY t.starts_at`, userID, finishedSince)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +165,7 @@ func (s *Store) JoinTournament(ctx context.Context, tournamentID, userID string,
 // Standings: every joined (active) player's net in the tournament's room during its window,
 // including those who haven't played yet, best first.
 func (s *Store) Standings(ctx context.Context, t *Tournament) ([]Score, error) {
-	return queryScores(ctx, s.DB, `SELECT u.id, u.name, COALESCE(u.country, ''),
+	return queryScores(ctx, s.R, `SELECT u.id, u.name, COALESCE(u.country, ''),
 		COALESCE(SUM(p.delta), 0), COUNT(p.round_id), COALESCE(SUM(p.delta > 0), 0)
 		FROM tournament_players tp JOIN users u ON u.id = tp.user_id
 		LEFT JOIN predictions p ON p.user_id = tp.user_id AND p.room_id = ? AND p.settled = 1 AND p.pick != 'pass'
