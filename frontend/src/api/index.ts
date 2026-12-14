@@ -22,7 +22,8 @@ function lazyMock(): GameApi {
         if (String(key).startsWith('subscribe')) {
           let off: (() => void) | undefined
           let cancelled = false
-          ready.then(() => { if (!cancelled) off = call(key, args) as () => void })
+          ready.then(() => { if (!cancelled) off = call(key, args) as () => void },
+            e => console.error('Demo backend failed to load', e))
           return () => { cancelled = true; off?.() }
         }
         return ready.then(() => call(key, args))

@@ -143,7 +143,7 @@ export function Conversation({ messages, onSend, placeholder, loading, maxLength
           value={text}
           onChange={e => setText(e.target.value.slice(0, maxLength))}
           onKeyDown={e => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() }
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit() }
           }}
           placeholder={placeholder ?? 'Message'}
           aria-label="Message"

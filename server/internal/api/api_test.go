@@ -274,3 +274,28 @@ func mustURL(s string) *url.URL {
 	}
 	return u
 }
+
+func TestCheckPasswordRefusesBadHashes(t *testing.T) {
+	good := hashPassword("right-password")
+	if !checkPassword("right-password", good) || checkPassword("wrong-password", good) {
+		t.Fatal("a real hash must work")
+	}
+	parts := strings.Split(good, "$")
+	with := func(i int, v string) string {
+		p := append([]string(nil), parts...)
+		p[i] = v
+		return strings.Join(p, "$")
+	}
+	for name, h := range map[string]string{
+		"empty key":      with(5, ""), // would otherwise match every password
+		"zero rounds":    with(3, "m=65536,t=0,p=1"),
+		"zero threads":   with(3, "m=65536,t=1,p=0"),
+		"huge memory":    with(3, "m=4194304,t=1,p=1"),
+		"no hash at all": "",
+		"not argon2":     with(1, "bcrypt"),
+	} {
+		if checkPassword("anything", h) || checkPassword("", h) {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

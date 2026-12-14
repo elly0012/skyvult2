@@ -66,10 +66,12 @@ func checkPassword(pw, encoded string) bool {
 	b64 := base64.RawStdEncoding
 	salt, err1 := b64.DecodeString(parts[4])
 	want, err2 := b64.DecodeString(parts[5])
-	if err1 != nil || err2 != nil {
+	// Refuse anything this server wouldn't have written: an empty key would match every password,
+	// zero rounds or threads make argon2 panic, and a huge memory setting could exhaust the machine.
+	if err1 != nil || err2 != nil || len(salt) < 8 || len(want) < 16 || len(want) > 64 || t < 1 || t > 10 || p < 1 || m < 8*1024 || m > 256*1024 {
 		return false
 	}
-	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want)))
+	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want))) // #nosec G115 -- 16..64, checked above
 	return subtle.ConstantTimeCompare(got, want) == 1
 }
 
@@ -108,6 +110,7 @@ func (s *Server) setSession(w http.ResponseWriter, r *http.Request, userID strin
 	if err != nil {
 		return err
 	}
+	// #nosec G124 -- Secure is on unless SKYVULT_DEV=1 (plain-http localhost)
 	http.SetCookie(w, &http.Cookie{
 		Name: cookieName, Value: token, Path: "/", HttpOnly: true, Secure: s.cfg.SecureCookies,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(sessionLifetime.Seconds()),
@@ -116,6 +119,7 @@ func (s *Server) setSession(w http.ResponseWriter, r *http.Request, userID strin
 }
 
 func (s *Server) clearCookie(w http.ResponseWriter) {
+	// #nosec G124 -- as above
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", HttpOnly: true, Secure: s.cfg.SecureCookies, SameSite: http.SameSiteLaxMode, MaxAge: -1})
 }
 

@@ -16,7 +16,7 @@ const TOPICS: { id: NotifyTopic; label: string; hint: string }[] = [
 export function NotificationSettings() {
   const [prefs, setPrefs] = useState<NotificationPrefs | null>(null)
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => { api.getNotificationPrefs().then(setPrefs, e => setError(String(e.message ?? e))) }, [])
+  useEffect(() => { api.getNotificationPrefs().then(setPrefs, (e: Error) => setError(String(e.message ?? e))) }, [])
 
   async function flip(topic: NotifyTopic, ch: NotifyChannel, on: boolean) {
     if (!prefs) return

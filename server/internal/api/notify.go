@@ -245,14 +245,18 @@ func (s *Server) SendDue(ctx context.Context) error {
 func (s *Server) sendJob(ctx context.Context, j store.Job) error {
 	now := s.now()
 	tpl, _ := notify.TemplateByID(j.Template)
-	var data notify.Data
-	json.Unmarshal(j.Data, &data)
 	skip := func(to, reason string) error {
 		item := &store.OutboxItem{At: now.UnixMilli(), Channel: j.Channel, Template: j.Template, UserID: j.UserID, To: to, Text: "", Status: "skipped", Reason: reason}
 		if err := s.store.AddOutbox(ctx, item); err != nil {
 			return err
 		}
 		return s.store.FinishJob(ctx, j.ID, now.UnixMilli())
+	}
+	var data notify.Data
+	if err := json.Unmarshal(j.Data, &data); err != nil {
+		// Never send a message with blanks where its details should be.
+		s.log.Error("notification job has unreadable data", "job", j.ID, "template", j.Template, "err", err)
+		return skip("", "message data was unreadable")
 	}
 	u, err := s.store.UserByID(ctx, j.UserID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -559,7 +563,9 @@ func (s *Server) confirmPhone(w http.ResponseWriter, r *http.Request, u *store.U
 		return
 	case now > p.CodeExpires:
 		p.CodeHash, p.CodeExpires = "", 0
-		s.store.SavePrefs(r.Context(), u.ID, p)
+		if err := s.store.SavePrefs(r.Context(), u.ID, p); err != nil {
+			s.log.Error("clear expired phone code", "user", u.ID, "err", err)
+		}
 		writeError(w, 400, "That code expired. Ask for a new one")
 		return
 	case p.CodeTries >= codeTries:

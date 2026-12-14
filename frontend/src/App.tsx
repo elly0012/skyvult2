@@ -13,7 +13,7 @@ import { sound } from './sound/manager'
 import { MusicToggle } from './sound/MusicToggle'
 import { AchievementToast } from './stickers/Achievement'
 import { Balance as AnimatedBalance } from './stickers/Badges'
-import { fmt, navigate, useAsync, useHashRoute, useMediaQuery, useSession } from './hooks'
+import { navigate, useAsync, useHashRoute, useMediaQuery, useSession } from './hooks'
 import { Auth } from './screens/Auth'
 import { Leaderboard } from './screens/Leaderboard'
 import { Play } from './screens/Play'
@@ -47,7 +47,7 @@ const Wallet = lazy(() => screens.Wallet().then(m => ({ default: m.Wallet })))
 function prefetchScreens() {
   const c = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
   if (c?.saveData || /2g/.test(c?.effectiveType ?? '')) return
-  const run = () => Object.values(screens).forEach(load => load().catch(() => {}))
+  const run = () => Object.values(screens).forEach(load => { load().catch(() => {}) })
   if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 5000 })
   else setTimeout(run, 2500)
 }
@@ -111,7 +111,7 @@ function Shell({ me, parts, onSignOut }: { me: User; parts: string[]; onSignOut:
   // Reload on page change so a room an admin paused (or resumed) disappears (or returns) for players.
   useEffect(prefetchScreens, [])
   useEffect(() => {
-    api.listRooms().then(rs => { setRooms(rs); setRoomId(id => (rs.some(r => r.id === id) ? id : rs[0]?.id ?? null)) }, e => setError(e.message))
+    api.listRooms().then(rs => { setRooms(rs); setRoomId(id => (rs.some(r => r.id === id) ? id : rs[0]?.id ?? null)) }, (e: Error) => setError(e.message))
   }, [isAdmin, page])
 
   // Unread team replies while the player is elsewhere.

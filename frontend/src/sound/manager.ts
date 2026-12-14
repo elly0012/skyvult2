@@ -136,8 +136,9 @@ class SoundManager {
 
   private load(): SoundSettings {
     try {
-      const s = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null')
-      return s ? { ...DEFAULTS, ...s } : DEFAULTS
+      const s: unknown = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null')
+      // Only a saved object is merged; anything else (damaged storage) falls back to the defaults.
+      return s && typeof s === 'object' && !Array.isArray(s) ? { ...DEFAULTS, ...(s as Partial<SoundSettings>) } : DEFAULTS
     } catch { return DEFAULTS }
   }
   private save(settings: SoundSettings) {
@@ -150,7 +151,7 @@ class SoundManager {
   // Every deliberate interaction re-checks: iOS can interrupt a running context (calls, other apps),
   // and it may only be resumed from inside a gesture. Cheap when already running.
   private armUnlock() {
-    const go = () => { if (this.wantsAudio() && !document.hidden && this.ctx?.state !== 'running') this.init() }
+    const go = () => { if (this.wantsAudio() && !document.hidden && this.ctx?.state !== 'running') void this.init() }
     // Only these count as a user gesture for audio on phones. `pointerdown` from a finger does NOT
     // (Chrome Android and iOS Safari both wait for the touch to end), so unlocking there silently fails.
     for (const e of ['click', 'touchend', 'pointerup', 'keydown']) addEventListener(e, go, { capture: true, passive: true })
@@ -193,7 +194,7 @@ class SoundManager {
           if (running !== this.state.ready) this.emit({ ready: running })
           if (!running) return
           this.preload(ESSENTIAL)
-          if (this.state.settings.music.on && !this.state.settings.muted) this.playMusic()
+          if (this.state.settings.music.on && !this.state.settings.muted) void this.playMusic()
         }
       }
       const ctx = this.ctx
@@ -251,7 +252,7 @@ class SoundManager {
     const decode = (data: ArrayBuffer) => new Promise<AudioBuffer>((res, rej) => {
       // Callback form for older Safari; promise form everywhere else.
       const r = ctx.decodeAudioData(data, res, rej)
-      if (r && typeof r.then === 'function') r.then(res, rej)
+      if (typeof (r as Promise<AudioBuffer> | undefined)?.then === 'function') r.then(res, rej)
     })
     const get = (url: string) => fetch(url).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then(decode)
     const ogg = typeof Audio !== 'undefined' && !!new Audio().canPlayType('audio/ogg; codecs="vorbis"')
@@ -268,7 +269,7 @@ class SoundManager {
 
   /** Decode sounds ahead of time (only does work once audio is unlocked). */
   preload(ids: SoundId[]) {
-    ids.forEach(id => { this.fetchBuffer(DEFS[id].file) })
+    ids.forEach(id => { void this.fetchBuffer(DEFS[id].file) }) // never rejects
   }
 
   /** Release lazily-loaded sounds nobody has played for a while. */
@@ -292,7 +293,7 @@ class SoundManager {
     const now = performance.now()
     if (now - (this.lastPlayed.get(key) ?? -1e9) < gapMs) return null // no duplicates
     const buf = this.buffers.get(file)
-    if (!buf) { this.fetchBuffer(file); return null } // not ready: skip now, ready next time
+    if (!buf) { void this.fetchBuffer(file); return null } // not ready: skip now, ready next time
     this.lastPlayed.set(key, now)
     this.lastUsed.set(file, Date.now())
     if (this.voices.length >= MAX_VOICES) this.stopVoice(this.voices[0]) // drop the oldest
@@ -337,7 +338,7 @@ class SoundManager {
   }
 
   /** Stop one sound, or everything except music. */
-  stop = (id?: SoundId | string) => {
+  stop = (id?: string) => { // a SoundId, or any voice key
     this.voices.filter(v => !id || v.key === id || v.key === `sticker:${id}`).forEach(v => this.stopVoice(v))
   }
 
@@ -386,7 +387,7 @@ class SoundManager {
   /** Master switch. Turning it on counts as the deliberate gesture that starts audio. */
   setEnabled(on: boolean) {
     this.save({ ...this.state.settings, enabled: on, muted: on ? false : this.state.settings.muted })
-    if (on) this.init().then(() => this.play('tap'))
+    if (on) void this.init().then(() => this.play('tap')) // init never rejects
     else {
       this.stop() // music is separate: it keeps playing if it's on
       if (!this.state.settings.music.on) this.ctx?.suspend().catch(() => {})
@@ -397,7 +398,7 @@ class SoundManager {
     this.stop()
     this.ctx?.suspend().catch(() => {}) // silent and idle, music keeps its place
   }
-  unmute() { this.save({ ...this.state.settings, muted: false }); this.init() }
+  unmute() { this.save({ ...this.state.settings, muted: false }); void this.init() }
 
   /** Header music button. Turning music on also lifts "Mute all": the player clearly wants to hear it. */
   toggleMusic() {
@@ -411,7 +412,7 @@ class SoundManager {
     const settings = { ...this.state.settings, [bus]: { ...this.state.settings[bus], ...patch } }
     this.save(settings)
     if (bus === 'music') {
-      if (settings.music.on) this.init().then(() => this.playMusic())
+      if (settings.music.on) void this.init().then(() => this.playMusic())
       else {
         this.stopMusic()
         if (!settings.enabled) setTimeout(() => { if (!this.wantsAudio()) this.ctx?.suspend().catch(() => {}) }, MUSIC_FADE * 1000 + 200)

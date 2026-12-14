@@ -91,7 +91,7 @@ class StickerManager {
   prefetch(srcs: string[]) {
     const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
     if (conn?.saveData) return
-    const run = () => srcs.forEach(s => this.load(s).catch(() => {}))
+    const run = () => srcs.forEach(s => { this.load(s).catch(() => {}) })
     if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 4000 })
     else setTimeout(run, 1500)
   }
@@ -111,7 +111,7 @@ class StickerManager {
     try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent)) } catch { /* private mode */ }
   }
   recent(): string[] {
-    try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') } catch { return [] }
+    return storedStrings(RECENT_KEY)
   }
 
   // ── Achievements ──
@@ -122,8 +122,16 @@ class StickerManager {
     try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seen, key].slice(-200))) } catch { /* private mode */ }
   }
   private seen(): string[] {
-    try { return JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]') } catch { return [] }
+    return storedStrings(SEEN_KEY)
   }
+}
+
+/** A string list saved in localStorage; [] if it's missing, unreadable or not a list of strings. */
+function storedStrings(key: string): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  } catch { return [] }
 }
 
 export const stickers = new StickerManager()

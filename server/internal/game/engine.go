@@ -7,6 +7,7 @@ package game
 
 import (
 	"context"
+	crand "crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -110,7 +111,11 @@ type Engine struct {
 type reward struct{ inviter, friendID, friend string }
 
 func New(st *store.Store, log *slog.Logger) *Engine {
-	return &Engine{store: st, log: log, rnd: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())), rooms: map[string]*sim{}}
+	// ChaCha8, seeded from the OS: a player who records every chart value still can't work out the
+	// generator's state and predict the next move (a plain PCG's state can be recovered that way).
+	var seed [32]byte
+	crand.Read(seed[:])                                                                                 // never fails on supported platforms (Go 1.24+ crashes rather than return an error)
+	return &Engine{store: st, log: log, rnd: rand.New(rand.NewChaCha8(seed)), rooms: map[string]*sim{}} // #nosec G404 -- ChaCha8 is a CSPRNG
 }
 
 // Load reads the rooms, refunds picks from rounds a previous run never settled, and seeds each chart.

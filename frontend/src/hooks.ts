@@ -63,7 +63,7 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]) {
   useEffect(() => {
     let live = true
     setError(null)
-    load().then(d => live && setData(d), e => live && setError(String(e.message ?? e)))
+    load().then(d => live && setData(d), (e: Error) => live && setError(String(e.message ?? e)))
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, version])

@@ -167,7 +167,7 @@ func list(key string) []string {
 // loadDotEnv sets KEY=VALUE lines from path (if it exists) without overriding the real environment.
 // Values are never logged.
 func loadDotEnv(path string) error {
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- path is the constant ".env"
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}

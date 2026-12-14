@@ -98,7 +98,7 @@ const threadNames: Record<string, string> = { 't-mika': 'Mika', 't-juno': 'Juno'
 
 function load(): Partial<Saved> | null {
   // Rebrand: saved demo messages written before the switch say "SoroFam team" / "SoroFam".
-  try { return JSON.parse((localStorage.getItem(STORE_KEY) ?? 'null').replace(/SoroFam team/g, 'Skyvult team').replace(/of SoroFam —/g, 'of Skyvult —')) } catch { return null }
+  try { return JSON.parse((localStorage.getItem(STORE_KEY) ?? 'null').replace(/SoroFam team/g, 'Skyvult team').replace(/of SoroFam —/g, 'of Skyvult —')) as Partial<Saved> | null } catch { return null }
 }
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(saved)) }
 
@@ -292,7 +292,8 @@ function tick() {
 
     if (s.phase === 'open') {
       if (Math.random() < 0.35 && sim.bots.up + sim.bots.down < s.participants - 1) {
-        Math.random() < 0.5 ? sim.bots.up++ : sim.bots.down++
+        if (Math.random() < 0.5) sim.bots.up++
+        else sim.bots.down++
       }
       const mine = s.myPick === 'up' || s.myPick === 'down' ? 1 : 0
       sim.state = { ...s, pointsAtRisk: round2((sim.bots.up + sim.bots.down + mine) * sim.room.stake) }
@@ -396,7 +397,7 @@ const autoReplies = ['Thanks for sharing! We passed this on to the team.', 'Love
 
 function emitMe() { if (saved.user && saved.signedIn) meListeners.forEach(l => l(clone(saved.user!))) }
 const delay = <T,>(v: T) => new Promise<T>(r => setTimeout(() => r(v), 140))
-const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v))
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 const admin = () => { if (me().role !== 'admin') throw new Error('Admins only') }
 const validEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)
 const codeFor = (name: string) => `${name.replace(/[^a-z]/gi, '').slice(0, 4).toUpperCase() || 'PLAY'}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
@@ -471,8 +472,8 @@ export const mockApi: GameApi = {
     save()
   },
 
-  async signInWithGoogle() {
-    throw new Error('Google sign-in needs the Skyvult server')
+  signInWithGoogle() {
+    return Promise.reject(new Error('Google sign-in needs the Skyvult server'))
   },
 
   async updateProfile({ name }) {
@@ -534,7 +535,7 @@ export const mockApi: GameApi = {
     let set = reactionListeners.get(roomId)
     if (!set) reactionListeners.set(roomId, (set = new Set()))
     set.add(onReaction)
-    return () => { set!.delete(onReaction) }
+    return () => { set.delete(onReaction) }
   },
 
   subscribeMe(onUser) {
@@ -931,7 +932,7 @@ function notify(template: TemplateId, data: TemplateData, opts: { only?: NotifyC
   const meta = TEMPLATES.find(t => t.id === template)!
   const channels: NotifyChannel[] = opts.only ? [opts.only] : meta.sms && meta.topic !== 'account' ? ['email', 'sms'] : ['email']
   for (const ch of channels) {
-    const allowed = meta.topic === 'account' || saved.notify.topics[meta.topic as NotifyTopic]?.[ch]
+    const allowed = meta.topic === 'account' || saved.notify.topics[meta.topic]?.[ch]
     const to = ch === 'email' ? u.email : saved.notify.phone
     if (!allowed) { if (opts.only) { deliver(ch, to ?? '+0000000000', template, data, 'skipped', 'opted out'); r.skipped++ } continue }
     if (!to) { deliver(ch, '+0000000000', template, data, 'skipped', 'no confirmed phone'); r.skipped++; continue }

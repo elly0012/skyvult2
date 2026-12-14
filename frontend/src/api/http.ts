@@ -15,10 +15,10 @@ export function createHttpApi(baseUrl: string): GameApi {
       ...init,
     })
     if (!res.ok) {
-      const body = await res.json().catch(() => null)
+      const body = (await res.json().catch(() => null)) as { error?: string } | null
       throw new Error(body?.error ?? `Request failed (${res.status})`, { cause: res.status })
     }
-    return res.status === 204 ? (undefined as T) : res.json()
+    return res.status === 204 ? (undefined as T) : (res.json() as Promise<T>)
   }
 
   const post = <T,>(path: string, body?: unknown) =>
@@ -32,7 +32,11 @@ export function createHttpApi(baseUrl: string): GameApi {
     const connect = () => {
       ws = new WebSocket(`${wsBase}/ws${path}`)
       ws.onopen = () => { retry = 500 }
-      ws.onmessage = e => onMessage(JSON.parse(e.data))
+      ws.onmessage = (e: MessageEvent<string>) => {
+        let m: T
+        try { m = JSON.parse(e.data) as T } catch { return } // never let one bad frame break the feed
+        onMessage(m)
+      }
       ws.onclose = () => {
         if (closed) return
         setTimeout(connect, retry)
@@ -47,7 +51,7 @@ export function createHttpApi(baseUrl: string): GameApi {
 
   return {
     // 401 from /auth/session means signed out.
-    getSession: () => req<User>('/auth/session').catch(e => ((e as Error).cause === 401 ? null : Promise.reject(e))),
+    getSession: () => req<User>('/auth/session').catch(e => ((e as Error).cause === 401 ? null : Promise.reject(e as Error))),
     signUp: input => post<User>('/auth/signup', input),
     signIn: input => post<User>('/auth/signin', input),
     signOut: () => post<void>('/auth/signout'),

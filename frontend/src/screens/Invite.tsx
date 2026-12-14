@@ -24,7 +24,7 @@ export function Invite() {
     if (!ref) return
     const data = { title: 'Skyvult', text: `Call the chart with me on Skyvult. Use my code ${ref.code} for +${ref.friendBonus} points.`, url: ref.link }
     if (navigator.share) { try { await navigator.share(data) } catch { /* cancelled */ } }
-    else copy('link')
+    else void copy('link')
   }
 
   if (error) return <div className="screen"><p className="error">{error}</p></div>
@@ -44,7 +44,7 @@ export function Invite() {
           </button>
         </div>
         <div className="invite-actions">
-          <button className="cta" data-sound="none" onClick={() => { sound.play('invite'); share() }}><Share2 size={16} /> Share invite</button>
+          <button className="cta" data-sound="none" onClick={() => { sound.play('invite'); void share() }}><Share2 size={16} /> Share invite</button>
           <button className="btn-ghost" data-sound="none" onClick={() => copy('link')}>{copied === 'link' ? <><Check size={15} /> Copied</> : <><Copy size={15} /> Copy link</>}</button>
         </div>
       </section>

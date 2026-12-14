@@ -12,6 +12,18 @@ phone check, password-reset links, one-click unsubscribe, the Emailit bounce web
 announcement / outbox, and Google sign-in (`internal/google` checks Google's ID tokens against its
 published keys; set `GOOGLE_CLIENT_ID` here and `VITE_GOOGLE_CLIENT_ID` in the front end). Every endpoint in `frontend/API.md` is built; unknown paths answer 404.
 
+### Checks
+Run these before a release (install once with `go install honnef.co/go/tools/cmd/staticcheck@latest`
+`golang.org/x/vuln/cmd/govulncheck@latest github.com/securego/gosec/v2/cmd/gosec@latest`; they land in `~/go/bin`):
+
+```sh
+go vet ./... && go test -race ./...
+staticcheck ./...          # bugs and dead code (staticcheck.conf: player-facing errors are sentences)
+govulncheck ./...          # known security holes in Go or our dependencies that our code reaches
+gosec -exclude=G104 ./...  # security patterns; G104 (an ignored error) is all deliberate cases here
+```
+Each `#nosec` comment says why that line is safe. The front end has `npm run lint` (ESLint, type-aware).
+
 ### Notifications
 `internal/notify` is the Go port of `notifications/` (Emailit + BMS clients) and of
 `frontend/src/notifications/templates.ts`. A test renders every template with both and fails on any
