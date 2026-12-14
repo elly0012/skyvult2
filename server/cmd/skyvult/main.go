@@ -123,7 +123,8 @@ func run(log *slog.Logger) error {
 		LeaderboardTTL: 10 * time.Second,
 	}, st, eng, log)
 
-	go eng.Run(ctx)
+	engineDone := make(chan struct{})
+	go func() { eng.Run(ctx); close(engineDone) }()
 	go srv.RunAwards(ctx)
 	go srv.RunNotifications(ctx)
 	go func() {
@@ -157,6 +158,7 @@ func run(log *slog.Logger) error {
 		shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		hs.Shutdown(shut)
+		<-engineDone // results being saved finish before the database closes
 	}
 	return nil
 }

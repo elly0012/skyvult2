@@ -106,20 +106,14 @@ func (s *Store) SetRole(ctx context.Context, id, role string) error {
 
 // AddBadge adds a badge once; reports whether it was new.
 func AddBadge(ctx context.Context, tx *sql.Tx, userID, badge string) (bool, error) {
-	var raw string
-	if err := tx.QueryRowContext(ctx, `SELECT badges FROM users WHERE id = ?`, userID).Scan(&raw); err != nil {
+	// One statement: this runs for every player at every settlement, nearly always a no-op.
+	res, err := tx.ExecContext(ctx, `UPDATE users SET badges = json_insert(badges, '$[#]', ?)
+		WHERE id = ? AND NOT EXISTS (SELECT 1 FROM json_each(users.badges) WHERE value = ?)`, badge, userID, badge)
+	if err != nil {
 		return false, err
 	}
-	var badges []string
-	json.Unmarshal([]byte(raw), &badges)
-	for _, b := range badges {
-		if b == badge {
-			return false, nil
-		}
-	}
-	out, _ := json.Marshal(append(badges, badge))
-	_, err := tx.ExecContext(ctx, `UPDATE users SET badges = ? WHERE id = ?`, string(out), userID)
-	return err == nil, err
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // ── Sessions ────────────────────────────────────────────────────────────

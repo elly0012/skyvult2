@@ -336,3 +336,90 @@ func TestBusyRoomUpdates(t *testing.T) {
 		t.Fatalf("after both closed: %d (Alice's pick still counts if larger)", s[len(s)-1].Participants)
 	}
 }
+
+// Saving a result or a pick must not stop the clock: with the database busy, ticks still go
+// out, the round waits for a pick that's being saved, and everything lands once it's free.
+func TestSavesDontHoldUpTicks(t *testing.T) {
+	e, st, start := newTestEngine(t)
+	ctx := context.Background()
+	alice, bob := addUser(t, st, 10_000), addUser(t, st, 10_000)
+	sub, leave, _ := e.Subscribe("demo", alice.ID)
+	defer leave()
+	roundID := (<-sub.C).RoundID
+	if err := e.Predict(ctx, alice, "demo", roundID, "up", start.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Hold the only database connection, as a long write would.
+	busy, err := st.DB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bobDone := make(chan error, 1)
+	go func() { bobDone <- e.Predict(ctx, bob, "demo", roundID, "down", start.Add(9*time.Second)) }()
+	waitFor(t, func() bool { e.mu.Lock(); defer e.mu.Unlock(); return e.rooms["demo"].round.pending == 1 })
+
+	ticked := make(chan struct{})
+	go func() {
+		e.tick(ctx, start.Add(OpenFor))           // lock
+		e.tick(ctx, start.Add(OpenFor+LockedFor)) // due to settle, but Bob's pick is still being saved
+		close(ticked)
+	}()
+	select {
+	case <-ticked:
+	case <-time.After(2 * time.Second):
+		t.Fatal("ticks waited for the database")
+	}
+	if s := drain(sub); s.Phase != "locked" || s.Participants != 2 {
+		t.Fatalf("while Bob's pick saves: %+v", s)
+	}
+
+	busy.Rollback()
+	if err := <-bobDone; err != nil {
+		t.Fatal(err)
+	}
+	// Now the round can settle; hold the database again so the result is saved in the background.
+	busy, err = st.DB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticked = make(chan struct{})
+	go func() {
+		e.tick(ctx, start.Add(OpenFor+LockedFor+400*time.Millisecond))
+		e.tick(ctx, start.Add(OpenFor+LockedFor+800*time.Millisecond)) // the chart keeps moving meanwhile
+		close(ticked)
+	}()
+	select {
+	case <-ticked:
+	case <-time.After(2 * time.Second):
+		t.Fatal("ticks waited for the result to be saved")
+	}
+	if s := drain(sub); s.Phase != "locked" || len(s.Ticks) == 0 {
+		t.Fatalf("while the result saves: %+v", s)
+	}
+	busy.Rollback()
+	e.saves.Wait()
+
+	done := drain(sub)
+	if done.Phase != "settled" || done.Result == nil || done.PhaseEndsAt != start.Add(OpenFor+LockedFor+400*time.Millisecond+ShowFor).UnixMilli() {
+		t.Fatalf("settled: %+v", done)
+	}
+	a, b := points(t, st, alice.ID), points(t, st, bob.ID)
+	if a+b != 20_000 || (done.Result.Outcome != "flat" && a == 10_000) {
+		t.Fatalf("both picks settled: alice %d bob %d (%s)", a, b, done.Result.Outcome)
+	}
+	if want := map[string]float64{"up": 0.6, "down": -0.6, "flat": 0}[done.Result.Outcome]; done.Result.MyDelta != want {
+		t.Fatalf("alice's delta %v for %s", done.Result.MyDelta, done.Result.Outcome)
+	}
+}
+
+func waitFor(t *testing.T, ok func() bool) {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		if ok() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("timed out")
+}

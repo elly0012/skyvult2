@@ -67,8 +67,9 @@ type RoundState struct {
 }
 
 type pick struct {
-	choice string // up | down | pass
-	stake  int64
+	choice  string // up | down | pass
+	stake   int64
+	pending bool // being saved: holds the player's place, but doesn't show or count yet
 }
 
 type round struct {
@@ -83,6 +84,8 @@ type round struct {
 	picks       map[string]pick
 	deltas      map[string]int64
 	staked      int64 // sum of picks' stakes, kept as picks arrive
+	pending     int   // picks still being saved; the round settles only once there are none
+	settling    bool  // the result is decided and being saved
 }
 
 type sim struct {
@@ -112,6 +115,10 @@ type Engine struct {
 	mu    sync.Mutex
 	rooms map[string]*sim
 	order []string
+
+	// Saving a round's result runs outside mu, so the charts keep moving and picks in
+	// other rooms keep going while it's written. saves tracks the ones in flight.
+	saves sync.WaitGroup
 
 	// UsersChanged is called (outside the lock) with players whose balance or badges changed.
 	UsersChanged func(ids []string)
@@ -165,9 +172,10 @@ func (e *Engine) Run(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
+			e.saves.Wait() // results being saved still finish (their own timeout bounds them)
 			return
 		case now := <-t.C:
-			e.Step(ctx, now)
+			e.tick(ctx, now)
 		}
 	}
 }
@@ -187,11 +195,17 @@ func (e *Engine) step(v, vol float64) float64 {
 
 func round2(v float64) float64 { return math.Round(v*100) / 100 }
 
-// Step advances every room to time now and sends each viewer a fresh snapshot.
+// Step advances every room to time now, like a tick, and returns once any results it decided
+// are saved and shown. Tests use it to move time on; Run ticks without waiting.
 func (e *Engine) Step(ctx context.Context, at time.Time) {
+	e.tick(ctx, at)
+	e.saves.Wait()
+}
+
+// tick advances every room to time now and sends each viewer a fresh snapshot. A round that
+// ends has its result decided here, at this tick's chart value, and saved in the background.
+func (e *Engine) tick(ctx context.Context, at time.Time) {
 	now := at.UnixMilli()
-	var changed []string
-	var rewards []reward
 	e.mu.Lock()
 	for _, id := range e.order {
 		s := e.rooms[id]
@@ -205,14 +219,10 @@ func (e *Engine) Step(ctx context.Context, at time.Time) {
 		case r.phase == "open" && now >= r.phaseEndsAt:
 			// Lock and take the open value in the same tick (API.md, "Round timing for the entry marker").
 			r.phase, r.phaseEndsAt, r.openValue, r.lockedAt = "locked", now+LockedFor.Milliseconds(), s.value, now
-		case r.phase == "locked" && now >= r.phaseEndsAt:
-			ids, rw, err := e.settle(ctx, s, now)
-			rewards = append(rewards, rw...)
-			if err != nil {
-				// The picks stay unsettled in the database and are refunded on the next start.
-				e.log.Error("settle failed", "room", s.room.ID, "round", r.id, "err", err)
-			}
-			changed = append(changed, ids...)
+		case r.phase == "locked" && now >= r.phaseEndsAt && !r.settling && r.pending == 0:
+			res := e.decide(s, now)
+			e.saves.Add(1)
+			go e.save(ctx, s, res, at)
 		case r.phase == "settled" && now >= r.phaseEndsAt && !s.room.Paused:
 			next := r.index + 1
 			if next > s.room.RoundsPerSession {
@@ -223,14 +233,6 @@ func (e *Engine) Step(ctx context.Context, at time.Time) {
 		e.broadcast(s, now)
 	}
 	e.mu.Unlock()
-	if len(changed) > 0 && e.UsersChanged != nil {
-		e.UsersChanged(changed)
-	}
-	if e.InviteRewarded != nil {
-		for _, r := range rewards {
-			e.InviteRewarded(r.inviter, r.friendID, r.friend)
-		}
-	}
 }
 
 // Payout splits the losers' stakes evenly among the winners (rounded down to 0.01 pt, so
@@ -245,7 +247,19 @@ func Payout(outcome, choice string, stake int64, winners, losers int) int64 {
 	return int64(losers) * stake / int64(winners)
 }
 
-func (e *Engine) settle(ctx context.Context, s *sim, now int64) ([]string, []reward, error) {
+// outcome is a round's decided result and a copy of what's needed to save it, so the save can
+// run without the engine lock.
+type outcome struct {
+	room      store.Room
+	round     store.SettledRound
+	picks     map[string]pick
+	deltas    map[string]int64
+	decidedAt int64
+}
+
+// decide fixes the result at this tick's chart value and works out every payout. It only
+// touches memory (the caller holds mu); save writes it.
+func (e *Engine) decide(s *sim, now int64) outcome {
 	r := &s.round
 	r.closeValue = s.value
 	switch {
@@ -269,23 +283,73 @@ func (e *Engine) settle(ctx context.Context, s *sim, now int64) ([]string, []rew
 	if r.outcome == "down" {
 		winners, losers = down, up
 	}
+	o := outcome{
+		room: s.room,
+		round: store.SettledRound{
+			ID: r.id, RoomID: s.room.ID, RoundIndex: r.index, OpenValue: r.openValue, CloseValue: r.closeValue,
+			Outcome: r.outcome, Up: up, Down: down, LockedAt: r.lockedAt, SettledAt: now,
+		},
+		picks:     make(map[string]pick, len(r.picks)),
+		deltas:    make(map[string]int64, len(r.picks)),
+		decidedAt: now,
+	}
+	for uid, p := range r.picks {
+		o.picks[uid] = p
+		o.deltas[uid] = Payout(r.outcome, p.choice, p.stake, winners, losers)
+	}
+	r.settling = true
+	return o
+}
 
-	var changed []string
-	var rewards []reward
-	err := e.store.Tx(ctx, func(tx *sql.Tx) error {
-		for uid, p := range r.picks {
-			delta := Payout(r.outcome, p.choice, p.stake, winners, losers)
-			r.deltas[uid] = delta
+// save writes a decided result in one transaction, without the engine lock, then shows it.
+// If the save fails the picks stay unsettled in the database, are refunded on the next
+// start, and the result is shown with no gains or losses.
+func (e *Engine) save(ctx context.Context, s *sim, o outcome, decided time.Time) {
+	defer e.saves.Done()
+	// A shutdown mustn't cut a result off halfway: finish it, within a time limit.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	changed, rewards, err := e.write(ctx, o)
+	if err != nil {
+		e.log.Error("settle failed", "room", o.room.ID, "round", o.round.ID, "err", err)
+		o.deltas, changed, rewards = map[string]int64{}, nil, nil
+	}
+
+	e.mu.Lock()
+	if r := &s.round; r.id == o.round.ID {
+		r.deltas = o.deltas
+		r.settling = false
+		// The result shows until the round's fixed end, so rounds keep their 26 s rhythm.
+		r.phase, r.phaseEndsAt = "settled", o.decidedAt+ShowFor.Milliseconds()
+		e.broadcast(s, o.decidedAt+time.Since(decided).Milliseconds())
+	}
+	e.mu.Unlock()
+
+	if len(changed) > 0 && e.UsersChanged != nil {
+		e.UsersChanged(changed)
+	}
+	if e.InviteRewarded != nil {
+		for _, r := range rewards {
+			e.InviteRewarded(r.inviter, r.friendID, r.friend)
+		}
+	}
+}
+
+func (e *Engine) write(ctx context.Context, o outcome) (changed []string, rewards []reward, err error) {
+	now := o.decidedAt
+	err = e.store.Tx(ctx, func(tx *sql.Tx) error {
+		for uid, p := range o.picks {
+			delta := o.deltas[uid]
 			if back := p.stake + delta; back > 0 {
-				label := "Stake returned · " + s.room.Name
+				label := "Stake returned · " + o.room.Name
 				if delta > 0 {
-					label = "Won · " + s.room.Name
+					label = "Won · " + o.room.Name
 				}
 				if _, err := store.Credit(ctx, tx, uid, back, "round", label, now); err != nil {
 					return fmt.Errorf("credit %s: %w", uid, err)
 				}
 			}
-			if err := store.SettlePick(ctx, tx, r.id, uid, delta); err != nil {
+			if err := store.SettlePick(ctx, tx, o.round.ID, uid, delta); err != nil {
 				return err
 			}
 			if p.choice == "pass" {
@@ -305,16 +369,8 @@ func (e *Engine) settle(ctx context.Context, s *sim, now int64) ([]string, []rew
 				rewards = append(rewards, reward{inviter, uid, friend})
 			}
 		}
-		return store.InsertRound(ctx, tx, store.SettledRound{
-			ID: r.id, RoomID: s.room.ID, RoundIndex: r.index, OpenValue: r.openValue, CloseValue: r.closeValue,
-			Outcome: r.outcome, Up: up, Down: down, LockedAt: r.lockedAt, SettledAt: now,
-		})
+		return store.InsertRound(ctx, tx, o.round)
 	})
-	if err != nil {
-		r.deltas = map[string]int64{}
-		changed, rewards = nil, nil
-	}
-	r.phase, r.phaseEndsAt = "settled", now+ShowFor.Milliseconds()
 	return changed, rewards, err
 }
 
@@ -360,33 +416,52 @@ func (e *Engine) Predict(ctx context.Context, u *store.User, roomID, roundID, ch
 	}
 	now := at.UnixMilli()
 	e.mu.Lock()
-	defer e.mu.Unlock()
 	s, ok := e.rooms[roomID]
 	if !ok {
+		e.mu.Unlock()
 		return ErrNoRoom
 	}
 	if s.room.Paused {
+		e.mu.Unlock()
 		return ErrPaused
 	}
 	r := &s.round
 	if r.id != roundID || r.phase != "open" || now >= r.phaseEndsAt {
+		e.mu.Unlock()
 		return ErrClosed
 	}
 	if _, done := r.picks[u.ID]; done {
+		e.mu.Unlock()
 		return ErrPicked
 	}
 	var stake int64
 	if choice != "pass" {
 		stake = s.room.Stake
 	}
+	// Hold the player's place, then save without the lock: the database is shared by every
+	// room, and the charts shouldn't wait on it. The round doesn't settle while a pick is
+	// being saved, so the pick is either in the result or refused.
+	r.picks[u.ID] = pick{choice: choice, stake: stake, pending: true}
+	r.pending++
+	roomName := s.room.Name
+	e.mu.Unlock()
+
 	err := e.store.Tx(ctx, func(tx *sql.Tx) error {
 		if stake > 0 {
-			if _, err := store.Credit(ctx, tx, u.ID, -stake, "round", "Stake · "+s.room.Name, now); err != nil {
+			if _, err := store.Credit(ctx, tx, u.ID, -stake, "round", "Stake · "+roomName, now); err != nil {
 				return err
 			}
 		}
-		return store.InsertPick(ctx, tx, r.id, u.ID, s.room.ID, choice, stake, now)
+		return store.InsertPick(ctx, tx, roundID, u.ID, roomID, choice, stake, now)
 	})
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	r = &s.round // still this round: it can't settle while the pick is pending
+	r.pending--
+	if err != nil {
+		delete(r.picks, u.ID)
+	}
 	switch {
 	case errors.Is(err, store.ErrNotEnough):
 		return ErrNotEnough
@@ -501,7 +576,7 @@ func (e *Engine) sharedState(s *sim, now int64) RoundState {
 // personal adds what only this viewer sees: their pick and their result.
 func (e *Engine) personal(s *sim, st RoundState, userID string) RoundState {
 	r := &s.round
-	if p, ok := r.picks[userID]; ok && userID != "" {
+	if p, ok := r.picks[userID]; ok && userID != "" && !p.pending {
 		c := p.choice
 		st.MyPick = &c
 	}
