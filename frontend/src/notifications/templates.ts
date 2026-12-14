@@ -48,10 +48,10 @@ export const TEMPLATES: { id: TemplateId; label: string; topic: Topic; sms: bool
 ]
 
 export const SAMPLE: TemplateData = {
-  name: 'Kofi', link: 'https://skyvult.app/reset#token', code: '482915', minutes: 30,
+  name: 'Kofi', link: 'https://skyvult.com/reset#token', code: '482915', minutes: 30,
   tournament: 'Hourly Sprint', startsAt: '18:00', points: 20, friend: 'Ama',
   subject: 'New room: Calm Waters', text: 'A slower chart for warming up is live now. See you in the rooms!',
-  appUrl: 'https://skyvult.app', prefsUrl: 'https://skyvult.app/#/profile', unsubscribeUrl: 'https://skyvult.app/u/abc',
+  appUrl: 'https://skyvult.com', prefsUrl: 'https://skyvult.com/#/profile', unsubscribeUrl: 'https://skyvult.com/u/abc',
 }
 
 const BRAND = 'Skyvult'
@@ -60,7 +60,7 @@ const NO_CASH = 'Skyvult uses fictional charts and virtual points only. Points h
 /** Message content per template: a subject, short paragraphs, an optional button, and the SMS line. */
 function content(id: TemplateId, d: TemplateData): { subject: string; lines: string[]; cta?: { label: string; url: string }; sms: string } {
   const hi = d.name ? `Hi ${d.name},` : 'Hi,'
-  const app = d.appUrl ?? 'https://skyvult.app'
+  const app = d.appUrl ?? 'https://skyvult.com'
   switch (id) {
     case 'welcome':
       return { subject: `Welcome to ${BRAND}`, lines: [hi, 'Your account is ready, with 100 points to start. Read the line, call the next move: up or down.', 'New free points are waiting for you every day.'], cta: { label: 'Make your first call', url: app }, sms: `Welcome to ${BRAND}! Your account is ready. ${app}` }
@@ -95,7 +95,7 @@ const TOPIC_WHY: Record<Topic, string> = {
 export function renderEmail(id: TemplateId, d: TemplateData = {}): RenderedEmail {
   const topic = TEMPLATES.find(t => t.id === id)!.topic
   const c = content(id, d)
-  const prefs = d.prefsUrl ?? `${d.appUrl ?? 'https://skyvult.app'}/#/profile`
+  const prefs = d.prefsUrl ?? `${d.appUrl ?? 'https://skyvult.com'}/#/profile`
   const footer = [TOPIC_WHY[topic], topic === 'account' ? `Settings: ${prefs}` : `Change what you get: ${prefs} · Unsubscribe: ${d.unsubscribeUrl ?? prefs}`, NO_CASH]
   const text = [...c.lines, c.cta ? `${c.cta.label}: ${c.cta.url}` : '', '', '—', ...footer].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n\n')
   const p = (s: string) => `<p style="margin:0 0 14px;font:16px/1.5 Inter,Segoe UI,Arial,sans-serif;color:#F8FAFC">${esc(s)}</p>`

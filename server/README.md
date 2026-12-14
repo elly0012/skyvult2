@@ -12,6 +12,10 @@ phone check, password-reset links, one-click unsubscribe, the Emailit bounce web
 announcement / outbox, and Google sign-in (`internal/google` checks Google's ID tokens against its
 published keys; set `GOOGLE_CLIENT_ID` here and `VITE_GOOGLE_CLIENT_ID` in the front end). Every endpoint in `frontend/API.md` is built; unknown paths answer 404.
 
+### Hosting
+See [`deploy/README.md`](../deploy/README.md): one VPS with Caddy in front, `./deploy/deploy.sh setup` once,
+then `./deploy/deploy.sh release` for every update. `skyvult backup <file>` copies the live database safely.
+
 ### Checks
 Run these before a release (install once with `go install honnef.co/go/tools/cmd/staticcheck@latest`
 `golang.org/x/vuln/cmd/govulncheck@latest github.com/securego/gosec/v2/cmd/gosec@latest`; they land in `~/go/bin`):

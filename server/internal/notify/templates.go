@@ -121,7 +121,7 @@ func content(id string, d Data) body {
 	if d.Name != "" {
 		hi = "Hi " + d.Name + ","
 	}
-	app := or(d.AppURL, "https://skyvult.app")
+	app := or(d.AppURL, "https://skyvult.com")
 	switch id {
 	case "welcome":
 		return body{"Welcome to " + brand, []string{hi, "Your account is ready, with 100 points to start. Read the line, call the next move: up or down.", "New free points are waiting for you every day."},
@@ -175,7 +175,7 @@ func RenderEmail(id string, d Data) Email {
 		panic("notify: unknown template " + id)
 	}
 	c := content(id, d)
-	prefs := or(d.PrefsURL, or(d.AppURL, "https://skyvult.app")+"/#/profile")
+	prefs := or(d.PrefsURL, or(d.AppURL, "https://skyvult.com")+"/#/profile")
 	settings := "Settings: " + prefs
 	if t.Topic != TopicAccount {
 		settings = "Change what you get: " + prefs + " · Unsubscribe: " + or(d.UnsubscribeURL, prefs)

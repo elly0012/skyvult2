@@ -161,6 +161,13 @@ func (s *Store) addColumn(ctx context.Context, table, column, decl string) error
 	return err
 }
 
+// Backup writes a consistent copy of the live database to path (which must not exist yet),
+// without stopping the server: VACUUM INTO reads one snapshot, WAL included.
+func (s *Store) Backup(ctx context.Context, path string) error {
+	_, err := s.DB.ExecContext(ctx, `VACUUM INTO ?`, path)
+	return err
+}
+
 // NewID returns a random id with a short prefix, e.g. "u_k3j…".
 func NewID(prefix string) string {
 	b := make([]byte, 10)

@@ -299,3 +299,22 @@ func TestCheckPasswordRefusesBadHashes(t *testing.T) {
 		}
 	}
 }
+
+func TestClientIPBehindProxy(t *testing.T) {
+	s := &Server{cfg: Config{TrustProxy: true}}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "127.0.0.1:5000"
+	r.Header.Set("X-Forwarded-For", "6.6.6.6, 41.66.1.2") // the client wrote 6.6.6.6; Caddy added the real one
+	if ip := s.clientIP(r); ip != "41.66.1.2" {
+		t.Fatalf("spoofable: got %s", ip)
+	}
+	r.Header.Del("X-Forwarded-For")
+	if ip := s.clientIP(r); ip != "127.0.0.1" {
+		t.Fatalf("no header: %s", ip)
+	}
+	s.cfg.TrustProxy = false
+	r.Header.Set("X-Forwarded-For", "41.66.1.2")
+	if ip := s.clientIP(r); ip != "127.0.0.1" {
+		t.Fatalf("header trusted without a proxy: %s", ip)
+	}
+}

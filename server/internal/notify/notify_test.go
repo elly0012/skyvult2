@@ -18,10 +18,10 @@ import (
 )
 
 var sample = Data{
-	Name: "Kofi", Link: "https://skyvult.app/reset#token", Code: "482915", Minutes: 30,
+	Name: "Kofi", Link: "https://skyvult.com/reset#token", Code: "482915", Minutes: 30,
 	Tournament: "Hourly Sprint", StartsAt: "18:00", Points: 20, Friend: "Ama",
 	Subject: "New room: Calm Waters", Text: "A slower chart for warming up is live now. See you in the rooms!",
-	AppURL: "https://skyvult.app", PrefsURL: "https://skyvult.app/#/profile", UnsubscribeURL: "https://skyvult.app/u/abc",
+	AppURL: "https://skyvult.com", PrefsURL: "https://skyvult.com/#/profile", UnsubscribeURL: "https://skyvult.com/u/abc",
 }
 
 func findNode() string {
@@ -143,8 +143,8 @@ func fakeProvider(t *testing.T, status int, reply string, headers map[string]str
 
 func TestEmailitRequest(t *testing.T) {
 	srv, c := fakeProvider(t, 200, `{"object":"email","id":"em_1","status":"accepted"}`, nil)
-	id, err := SendEmail(context.Background(), EmailitConfig{APIKey: "secret_test", From: "Skyvult <hello@mail.skyvult.app>", BaseURL: srv.URL},
-		OutgoingEmail{To: "kofi@example.com", Subject: "Hi", HTML: "<p>Hi</p>", Text: "Hi", IdempotencyKey: "welcome:u1", UnsubscribeURL: "https://skyvult.app/u/t", Meta: map[string]string{"template": "welcome"}})
+	id, err := SendEmail(context.Background(), EmailitConfig{APIKey: "secret_test", From: "Skyvult <hello@mail.skyvult.com>", BaseURL: srv.URL},
+		OutgoingEmail{To: "kofi@example.com", Subject: "Hi", HTML: "<p>Hi</p>", Text: "Hi", IdempotencyKey: "welcome:u1", UnsubscribeURL: "https://skyvult.com/u/t", Meta: map[string]string{"template": "welcome"}})
 	if err != nil || id != "em_1" {
 		t.Fatalf("send: %q %v", id, err)
 	}
@@ -152,7 +152,7 @@ func TestEmailitRequest(t *testing.T) {
 		t.Fatalf("request: %s %v", c.path, c.header)
 	}
 	h := c.body["headers"].(map[string]any)
-	if h["List-Unsubscribe"] != "<https://skyvult.app/u/t>" || h["List-Unsubscribe-Post"] != "List-Unsubscribe=One-Click" || c.body["tracking"] != false {
+	if h["List-Unsubscribe"] != "<https://skyvult.com/u/t>" || h["List-Unsubscribe-Post"] != "List-Unsubscribe=One-Click" || c.body["tracking"] != false {
 		t.Fatalf("body: %v", c.body)
 	}
 	if to := c.body["to"].([]any); len(to) != 1 || to[0] != "kofi@example.com" {

@@ -10,7 +10,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 
 export interface EmailitConfig {
   apiKey: string                 // EMAILIT_API_KEY ("secret_…", scope "sending" is enough)
-  from: string                   // EMAIL_FROM, e.g. "Skyvult <hello@mail.skyvult.app>" on a verified domain
+  from: string                   // EMAIL_FROM, e.g. "Skyvult <hello@mail.skyvult.com>" on a verified domain
   replyTo?: string               // EMAIL_REPLY_TO
   baseUrl?: string               // default https://api.emailit.com/v2
   fetch?: typeof fetch           // for tests

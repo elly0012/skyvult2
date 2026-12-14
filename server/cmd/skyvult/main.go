@@ -8,7 +8,7 @@
 //	SKYVULT_ADMIN_EMAILS     comma-separated emails that get the admin role
 //	SKYVULT_TRUSTED_ORIGINS  comma-separated origins allowed to call cross-origin
 //	SKYVULT_PUBLIC_URL       where players open the app, for invite links (default: the request's host)
-//	SKYVULT_TRUST_PROXY=1    read the client IP from X-Forwarded-For (behind your own proxy only)
+//	SKYVULT_TRUST_PROXY=1    read the client IP from the last X-Forwarded-For entry (only behind exactly one proxy you run, e.g. Caddy)
 //	SKYVULT_SECRET           signs unsubscribe links and phone codes (default: generated once, kept in the database)
 //
 // Email and SMS (see .env.example; a channel without its keys is skipped and noted in the outbox):
@@ -20,6 +20,8 @@
 // in VITE_GOOGLE_CLIENT_ID). Unset, the Google endpoint answers 503.
 //
 // A .env file in the working directory is read at start; real environment variables win.
+//
+// `skyvult backup <file>` writes a consistent copy of SKYVULT_DB, safe while the server runs.
 package main
 
 import (
@@ -43,6 +45,14 @@ import (
 
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	if len(os.Args) == 3 && os.Args[1] == "backup" {
+		// skyvult backup <file>: a consistent copy of SKYVULT_DB, safe while the server runs.
+		if err := backup(os.Args[2]); err != nil {
+			log.Error("backup failed", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(log); err != nil {
 		log.Error("server stopped", "err", err)
 		os.Exit(1)
@@ -145,6 +155,18 @@ func run(log *slog.Logger) error {
 		hs.Shutdown(shut)
 	}
 	return nil
+}
+
+func backup(dest string) error {
+	if err := loadDotEnv(".env"); err != nil {
+		return err
+	}
+	st, err := store.Open(env("SKYVULT_DB", "skyvult.db"))
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	return st.Backup(context.Background(), dest)
 }
 
 func env(key, def string) string {

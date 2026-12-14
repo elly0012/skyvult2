@@ -7,3 +7,6 @@ dist/
 *.log
 .DS_Store
 Thumbs.db
+
+# Database backups downloaded by deploy/deploy.sh (player data: never commit)
+/backups/

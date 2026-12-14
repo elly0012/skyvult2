@@ -15,12 +15,12 @@ function fakeFetch(status: number, body: unknown, headers: Record<string, string
   }) as unknown as typeof fetch
   return { f, calls }
 }
-const email = (f: typeof fetch) => ({ apiKey: 'secret_test', from: 'Skyvult <hello@mail.skyvult.app>', fetch: f })
+const email = (f: typeof fetch) => ({ apiKey: 'secret_test', from: 'Skyvult <hello@mail.skyvult.com>', fetch: f })
 const sms = (f: typeof fetch) => ({ apiKey: 'k3y/with?chars', sender: 'Skyvult', fetch: f })
 
 test('Emailit: request shape matches the v2 API', async () => {
   const { f, calls } = fakeFetch(200, { object: 'email', id: 'em_1', status: 'accepted' })
-  const r = await sendEmail(email(f), { to: 'kofi@example.com', subject: 'Hi', html: '<p>Hi</p>', text: 'Hi', idempotencyKey: 'welcome:u1', unsubscribeUrl: 'https://skyvult.app/u/t', meta: { template: 'welcome' } })
+  const r = await sendEmail(email(f), { to: 'kofi@example.com', subject: 'Hi', html: '<p>Hi</p>', text: 'Hi', idempotencyKey: 'welcome:u1', unsubscribeUrl: 'https://skyvult.com/u/t', meta: { template: 'welcome' } })
   assert.deepEqual(r, { id: 'em_1', status: 'accepted' })
   const { url, init } = calls[0]
   assert.equal(url, 'https://api.emailit.com/v2/emails')
@@ -29,7 +29,7 @@ test('Emailit: request shape matches the v2 API', async () => {
   assert.equal(h['Idempotency-Key'], 'welcome_u1')
   const body = JSON.parse(String(init.body))
   assert.deepEqual(body.to, ['kofi@example.com'])
-  assert.equal(body.headers['List-Unsubscribe'], '<https://skyvult.app/u/t>')
+  assert.equal(body.headers['List-Unsubscribe'], '<https://skyvult.com/u/t>')
   assert.equal(body.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click')
   assert.equal(body.tracking, false)
 })
@@ -89,8 +89,8 @@ test('BMS: balance', async () => {
 test('deliver(): renders the real templates, logs masked and redacted', async () => {
   const e = fakeFetch(200, { id: 'em_9', status: 'accepted' })
   const s = fakeFetch(200, { status: 'success', code: '2000', summary: { _id: 'C9', total_sent: 1 } })
-  const cfg = { email: email(e.f), sms: sms(s.f), appUrl: 'https://skyvult.app' }
-  const r1 = await deliver(cfg, { channel: 'email', template: 'password-reset', to: 'kofi@example.com', data: { name: 'Kofi', link: 'https://skyvult.app/reset#tok123' }, eventKey: 'reset:u1:1' })
+  const cfg = { email: email(e.f), sms: sms(s.f), appUrl: 'https://skyvult.com' }
+  const r1 = await deliver(cfg, { channel: 'email', template: 'password-reset', to: 'kofi@example.com', data: { name: 'Kofi', link: 'https://skyvult.com/reset#tok123' }, eventKey: 'reset:u1:1' })
   assert.equal(r1.status, 'sent'); assert.equal(r1.log.to, 'k***@example.com')
   assert.ok(!r1.log.text.includes('tok123'), 'reset link hidden in the log')
   const sent = JSON.parse(String(e.calls[0].init.body))

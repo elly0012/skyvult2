@@ -1,0 +1,22 @@
+[Unit]
+Description=Skyvult database backup (copy taken while the server runs)
+
+[Service]
+Type=oneshot
+User=skyvult
+Group=skyvult
+WorkingDirectory=/var/lib/skyvult
+Environment=SKYVULT_DB=/var/lib/skyvult/skyvult.db
+# A consistent copy, compressed; copies older than 14 days are deleted. ($$ and %% are how
+# systemd spells a literal $ and %.)
+ExecStart=/bin/sh -ec '\
+  f=/var/lib/skyvult/backups/skyvult-$$(date -u +%%Y%%m%%d-%%H%%M).db; \
+  /opt/skyvult/current/skyvult backup "$$f"; \
+  gzip -9 "$$f"; \
+  find /var/lib/skyvult/backups -name "skyvult-*.db.gz" -mtime +14 -delete'
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/skyvult
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077
