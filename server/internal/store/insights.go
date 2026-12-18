@@ -125,6 +125,7 @@ type Insights struct {
 	Rooms       []RoomActivity
 	Slipping    []PlayerFlag // were regulars, gone quiet
 	LongPlay    []PlayerFlag // more than LongPlayMinutes with the app open today
+	Progress    ProgressInsights
 }
 
 const (
@@ -158,6 +159,9 @@ func (s *Store) Insights(ctx context.Context, now int64) (Insights, error) {
 	}
 	if err == nil {
 		err = s.insightsFlags(ctx, &in, now)
+	}
+	if err == nil {
+		err = s.insightsProgress(ctx, &in, now)
 	}
 	return in, err
 }

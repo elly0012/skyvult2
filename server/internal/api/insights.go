@@ -191,6 +191,75 @@ type insightsOut struct {
 	Rooms       []roomUseOut `json:"rooms"`
 	Slipping    []flagOut    `json:"slipping"`
 	LongPlay    []flagOut    `json:"longPlay"`
+	Progress    progressOut  `json:"progress"`
+}
+
+type countOut struct {
+	Label   string `json:"label"`
+	Players int    `json:"players"`
+}
+
+type missionDayOut struct {
+	Day int64 `json:"day"` // epoch ms
+	Any int   `json:"any"` // players who finished at least one mission
+	All int   `json:"all"` // ... all of them
+}
+
+type missionOut struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Days  int    `json:"days"`  // days it was set
+	Tried int    `json:"tried"` // player-days with progress
+	Done  int    `json:"done"`  // player-days finished
+}
+
+type tierOut struct {
+	Tier     string `json:"tier"`
+	Players  int    `json:"players"`
+	ThisWeek int    `json:"thisWeek"`
+}
+
+type movesOut struct {
+	Up   int `json:"up"`
+	Stay int `json:"stay"`
+	Down int `json:"down"`
+}
+
+// progressOut: XP and levels, streaks, daily missions and weekly leagues.
+type progressOut struct {
+	Players      int             `json:"players"` // have made at least one call
+	Levels       []countOut      `json:"levels"`
+	StreakBadges []countOut      `json:"streakBadges"`
+	CappedToday  int             `json:"cappedToday"` // reached the daily XP cap today
+	MissionDays  []missionDayOut `json:"missionDays"`
+	Missions     []missionOut    `json:"missions"`
+	FullSetDays  int             `json:"fullSetDays"`
+	Tiers        []tierOut       `json:"tiers"`
+	LeagueGroups int             `json:"leagueGroups"`
+	LastWeek     movesOut        `json:"lastWeek"`
+}
+
+func progressJSON(p store.ProgressInsights) progressOut {
+	const day = 86_400_000
+	o := progressOut{Players: p.Players, CappedToday: p.CappedToday, FullSetDays: p.FullSetDays, LeagueGroups: p.LeagueGroups,
+		Levels: []countOut{}, StreakBadges: []countOut{}, MissionDays: []missionDayOut{}, Missions: []missionOut{}, Tiers: []tierOut{},
+		LastWeek: movesOut{p.LastWeek[0], p.LastWeek[1], p.LastWeek[2]}}
+	for _, c := range p.Levels {
+		o.Levels = append(o.Levels, countOut(c))
+	}
+	for _, c := range p.StreakBadges {
+		o.StreakBadges = append(o.StreakBadges, countOut(c))
+	}
+	for _, d := range p.MissionDays {
+		o.MissionDays = append(o.MissionDays, missionDayOut{d.Day * day, d.Any, d.All})
+	}
+	for _, m := range p.Missions {
+		o.Missions = append(o.Missions, missionOut{m.ID, m.Title, m.Days, m.Tried, m.Done})
+	}
+	for _, t := range p.Tiers {
+		o.Tiers = append(o.Tiers, tierOut{t.Tier, t.Players, t.ThisWeek})
+	}
+	return o
 }
 
 func round1(v float64) float64 { return math.Round(v*10) / 10 }
@@ -260,9 +329,7 @@ func insightsJSON(in store.Insights, now time.Time) *insightsOut {
 		return out
 	}
 	o.Slipping, o.LongPlay = flags(in.Slipping), flags(in.LongPlay)
-	if o.Retention.Cohorts == nil {
-
-	}
+	o.Progress = progressJSON(in.Progress)
 	return o
 }
 
@@ -287,6 +354,11 @@ func (s *Server) adminPlayerActivity(w http.ResponseWriter, r *http.Request, _ *
 	for i, d := range p.Days {
 		days[i] = playerDay{d.Day * day, d.Rounds, pts(d.Net), round1(float64(d.AppMillis) / 60_000)}
 	}
+	pr, err := s.store.PlayerProgress(r.Context(), p.ID, s.now().UnixMilli())
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
 	winRate := 0.0
 	if p.Rounds > 0 {
 		winRate = round3(float64(p.Wins) / float64(p.Rounds))
@@ -299,5 +371,10 @@ func (s *Server) adminPlayerActivity(w http.ResponseWriter, r *http.Request, _ *
 		"picks":      map[string]int{"up": p.Up, "down": p.Down, "pass": p.Pass},
 		"lastSecond": round3(p.LastSecond), "favouriteRoom": p.FavouriteRoom,
 		"invitedBy": p.InvitedBy, "invited": p.Invited, "invitedPlayed": p.InvitedPlayed, "dailyClaims": p.DailyClaims,
+		"progress": map[string]any{
+			"xp": pr.XP, "xpToday": pr.XPToday, "level": pr.Level, "streak": pr.Streak, "bestStreak": pr.BestStreak,
+			"tier": pr.Tier, "leagueRank": pr.LeagueRank, "leagueSize": pr.LeagueN, "leagueScore": round1(pr.LeagueScore * 100),
+			"missionsDone7": pr.MissionsDone7, "fullSetDays": pr.FullSetDays,
+		},
 	})
 }

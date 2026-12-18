@@ -224,6 +224,15 @@ Admin → Insights and each player's Activity sheet. Days and hours are GMT.
 - Before this, the server kept no visits, so time-in-app and retention start filling in from the
   day it's deployed (picks already count).
 
+
+**Progress** (`progress` in `GET /api/admin/insights`): players who have made a call; players by level band
+(1, 2–3, 4–6, 7–10, 11–20, 21+); holders of each streak badge; players at the daily XP cap today (about 100
+calls, a long-play signal); missions over the last 14 days (per day: finished at least one / all three; per
+mission: days set, player-days with progress, finished); full-set days; league tiers (players, and of them
+playing this week), groups this week, and last week's moves. The player sheet
+(`GET /api/admin/players/{id}/activity`) adds `progress`: XP, XP today, level, streak and best, league tier
+with this week's rank and score, missions done in 7 days and full-set days.
+
 ## Crowd odds and the middle line
 
 `RoundState` carries `up` and `down` (saved up/down picks so far; passes not counted) and `middle`

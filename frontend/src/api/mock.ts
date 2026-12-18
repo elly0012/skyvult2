@@ -8,7 +8,7 @@ import type { RoundLogEntry, Missions, League,
 import { isStickerId } from '../stickers/catalog'
 import { FULL_SET_BADGE, MISSION_XP, MISSIONS_BADGE, MISSIONS_BADGE_DAYS, missionDay, missionsFor, towardFar, type CallInfo } from '../game/missions'
 import { LEAGUE_MIN_CALLS, LEAGUE_SIZE, LEAGUE_TIERS, leagueWeek, leagueWeekStart, rankLeague } from '../game/league'
-import { STREAK_BADGES, XP_DAILY_CAP, XP_PER_CALL, XP_PER_WIN, xpState } from '../game/xp'
+import { STREAK_BADGES, XP_DAILY_CAP, XP_PER_CALL, XP_PER_WIN, levelOf, xpState } from '../game/xp'
 import type { NotificationPrefs, NotifyChannel, NotifyTopic, OutboxItem } from './types'
 import { renderEmail, renderSms, TEMPLATES, type TemplateData, type TemplateId } from '../notifications/templates'
 
@@ -924,6 +924,23 @@ export const mockApi: GameApi = {
       rooms: rooms.map((room, i) => ({ id: room.id, name: room.name, rounds: 3300 - i * 40, picks: Math.round((24_000 - i * 5200) * (0.9 + r(room.id) * 0.2)) })),
       slipping: botNames.slice(2, 7).map((name, i) => ({ id: name.toLowerCase(), name, activeDays: 14 - i * 2, lastActive: today - (8 + i * 2) * DAY })),
       longPlay: botNames.slice(9, 11).map((name, i) => ({ id: name.toLowerCase(), name, minutes: 260 - i * 50, lastActive: Date.now() - i * 60_000 })),
+      progress: {
+        players: 1840,
+        levels: [['1', 520], ['2–3', 610], ['4–6', 380], ['7–10', 210], ['11–20', 104], ['21+', 16]].map(([label, players]) => ({ label: label as string, players: players as number })),
+        streakBadges: [['3 in a row', 1290], ['5 in a row', 610], ['7 in a row', 190], ['10 in a row', 24]].map(([label, players]) => ({ label: label as string, players: players as number })),
+        cappedToday: 6,
+        missionDays: Array.from({ length: 14 }, (_, i) => {
+          const any = Math.round(260 + r(`ma${i}`) * 120 + i * 6)
+          return { day: today - (13 - i) * DAY, any, all: Math.round(any * (0.22 + r(`mall${i}`) * 0.12)) }
+        }),
+        missions: [['calls', 'Make 10 calls', 14, 5200, 3100], ['middle', 'Read the pull', 7, 2100, 980], ['right', 'Get 5 calls right', 5, 1800, 1150],
+          ['crowd', 'Beat the crowd', 7, 2300, 1240], ['run', 'Three in a row', 5, 1700, 820], ['pass', 'Sit one out', 5, 1300, 1300]]
+          .map(([id, title, days, tried, done]) => ({ id: id as string, title: title as string, days: days as number, tried: tried as number, done: done as number })),
+        fullSetDays: 1410,
+        tiers: [['Bronze', 1120, 640], ['Silver', 480, 310], ['Gold', 190, 140], ['Sky', 50, 44]].map(([tier, players, thisWeek]) => ({ tier: tier as string, players: players as number, thisWeek: thisWeek as number })),
+        leagueGroups: 40,
+        lastWeek: { up: 172, stay: 690, down: 128 },
+      },
     }
     return delay(out)
   },
@@ -951,6 +968,15 @@ export const mockApi: GameApi = {
       picks: { up: Math.round(rounds * 0.52), down: Math.round(rounds * 0.48), pass: Math.round(rounds * 0.1) },
       lastSecond: round2(seeded(name, 'ls') * 0.2), favouriteRoom: rooms[Math.floor(seeded(name, 'fav') * rooms.length)].name,
       invitedBy: '', invited: Math.floor(seeded(name, 'inv') * 4), invitedPlayed: Math.floor(seeded(name, 'inv') * 2), dailyClaims: Math.round(seeded(name, 'dc') * 25),
+      progress: isMe
+        ? { xp: u.xp.total, xpToday: saved.xpDay === Math.floor(Date.now() / DAY) ? saved.xpToday : 0, level: u.xp.level, streak: u.xp.streak, bestStreak: u.xp.bestStreak,
+            tier: 'Bronze', leagueRank: 0, leagueSize: 0, leagueScore: 0, missionsDone7: 0, fullSetDays: saved.missions.fullDays }
+        : (() => {
+            const xp = Math.round(rounds * 11.5)
+            return { xp, xpToday: Math.round(seeded(name, 'xt') * 400), level: levelOf(xp).level, streak: Math.floor(seeded(name, 'st') * 4), bestStreak: 3 + Math.floor(seeded(name, 'bs') * 6),
+              tier: LEAGUE_TIERS[Math.floor(seeded(name, 'tier') * 3)], leagueRank: 1 + Math.floor(seeded(name, 'lr') * 30), leagueSize: 30,
+              leagueScore: round2(45 + seeded(name, 'lsc') * 15), missionsDone7: Math.floor(seeded(name, 'md') * 21), fullSetDays: Math.floor(seeded(name, 'fs') * 12) }
+          })(),
     }
     return delay(out)
   },

@@ -66,19 +66,26 @@ func TestInsightsEndpoints(t *testing.T) {
 		Retention struct {
 			Cohorts []any `json:"cohorts"`
 		} `json:"retention"`
-		Slipping []any `json:"slipping"`
+		Slipping []any       `json:"slipping"`
+		Progress progressOut `json:"progress"`
 	}
 	if code := boss.do("GET", "/api/admin/insights", nil, &in); code != 200 {
 		t.Fatalf("insights: %d", code)
 	}
-	if len(in.Daily) != 30 || len(in.Funnel) != 5 || in.Funnel[0].Count != 2 || len(in.Retention.Cohorts) != 8 || in.Slipping == nil {
+	if len(in.Daily) != 30 || len(in.Funnel) != 5 || in.Funnel[0].Count != 2 || len(in.Retention.Cohorts) != 8 || in.Slipping == nil ||
+		len(in.Progress.Levels) != 6 || len(in.Progress.MissionDays) != 14 || len(in.Progress.Tiers) != 4 || len(in.Progress.StreakBadges) != 4 {
 		t.Fatalf("insights: %+v", in)
 	}
 	var a struct {
-		Name string `json:"name"`
-		Days []any  `json:"days"`
+		Name     string `json:"name"`
+		Days     []any  `json:"days"`
+		Progress struct {
+			Level int    `json:"level"`
+			Tier  string `json:"tier"`
+		} `json:"progress"`
 	}
-	if code := boss.do("GET", "/api/admin/players/"+p.ID+"/activity", nil, &a); code != 200 || a.Name != "Pip" || len(a.Days) != 30 {
+	if code := boss.do("GET", "/api/admin/players/"+p.ID+"/activity", nil, &a); code != 200 || a.Name != "Pip" || len(a.Days) != 30 ||
+		a.Progress.Level != 1 || a.Progress.Tier != "Bronze" {
 		t.Fatalf("activity: %d %+v", code, a)
 	}
 	if code := boss.do("GET", "/api/admin/players/nobody/activity", nil, nil); code != 404 {

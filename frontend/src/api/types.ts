@@ -312,6 +312,23 @@ export interface AdminInsights {
   slipping: { id: string; name: string; activeDays: number; lastActive: number }[]
   /** 3+ hours with the app open today. */
   longPlay: { id: string; name: string; minutes: number; lastActive: number }[]
+  progress: ProgressInsights
+}
+
+/** XP and levels, streaks, daily missions and weekly leagues (admin Insights). */
+export interface ProgressInsights {
+  players: number        // have made at least one call
+  levels: { label: string; players: number }[]       // by level band: 1, 2–3, 4–6, 7–10, 11–20, 21+
+  streakBadges: { label: string; players: number }[] // holders of each streak badge
+  cappedToday: number    // reached the daily XP cap today (about 100 calls): a long-play signal
+  /** Last 14 days, oldest first. */
+  missionDays: { day: number; any: number; all: number }[]
+  /** Each mission over the last 14 days: days it was set, player-days with progress, and finished. */
+  missions: { id: string; title: string; days: number; tried: number; done: number }[]
+  fullSetDays: number    // player-days with all three missions done, last 14 days
+  tiers: { tier: string; players: number; thisWeek: number }[]
+  leagueGroups: number   // groups this week
+  lastWeek: { up: number; stay: number; down: number }
 }
 
 export interface PlayerActivity {
@@ -338,6 +355,11 @@ export interface PlayerActivity {
   invited: number
   invitedPlayed: number
   dailyClaims: number
+  progress: {
+    xp: number; xpToday: number; level: number; streak: number; bestStreak: number
+    tier: string; leagueRank: number; leagueSize: number; leagueScore: number // rank 0: not in this week's league
+    missionsDone7: number; fullSetDays: number
+  }
 }
 
 export interface NewTournament {

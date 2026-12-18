@@ -1,6 +1,6 @@
 import { RotateCcw } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { api, type AdminInsights, type PlayerActivity } from '../api'
+import { api, type AdminInsights, type PlayerActivity, type ProgressInsights } from '../api'
 import { Avatar } from '../components/Art'
 import { Sheet } from '../components/Sheet'
 import { fmt, signed, timeAgo, useAsync } from '../hooks'
@@ -75,6 +75,8 @@ export function Insights() {
         <Meter rows={d.rooms.map(r => ({ id: r.id, label: r.name, value: r.picks, note: `${num(r.picks)} picks · ${num(r.rounds)} rounds · ${r.rounds ? (r.picks / r.rounds).toFixed(1) : 0} a round` }))} />
       </Section>
 
+      <Progress p={d.progress} />
+
       <Section title="Players to look at">
         <div className="grid grid--2 ins__lists">
           <PlayerList title="Slipping away" hint="Active on 3+ of the last 30 days, gone for a week. Worth a message."
@@ -86,6 +88,57 @@ export function Insights() {
 
       <PlayerSheet id={player} onClose={() => setPlayer(null)} />
     </div>
+  )
+}
+
+// ── XP, missions and leagues ──
+
+function Progress({ p }: { p: ProgressInsights }) {
+  const latest = p.missionDays[p.missionDays.length - 1]
+  const inLeague = p.tiers.reduce((n, t) => n + t.thisWeek, 0)
+  const moved = p.lastWeek.up + p.lastWeek.stay + p.lastWeek.down
+  return (
+    <>
+      <Section title="Levels and streaks" sub={`${num(p.players)} players have made at least one call`}>
+        <Tiles tiles={[
+          ['Level 7 or more', pct(p.players ? p.levels.slice(3).reduce((n, l) => n + l.players, 0) / p.players : 0), 'About a week of regular play'],
+          ['Hit the XP cap today', num(p.cappedToday), 'About 100 calls today: a long-play signal'],
+          ['Best run of 5+', num(p.streakBadges.find(b => b.label === '5 in a row')?.players ?? 0), 'Players with the 5-in-a-row badge'],
+        ]} />
+        <Bars label="Players by level" labelEvery={1} height={100} defaultReadout="Players by level"
+          items={p.levels.map(l => ({ key: l.label, label: `Lv ${l.label}`, value: l.players, readout: `Level ${l.label}: ${num(l.players)} players (${pct(p.players ? l.players / p.players : 0)})` }))} />
+        <Meter rows={p.streakBadges.map(b => ({ id: b.label, label: b.label, value: b.players, note: `${num(b.players)} players` }))} />
+        {p.cappedToday > 0 && <p className="small muted">Players at the XP cap stop earning XP for the day; nothing else changes. If the same names keep showing up, check Long play below.</p>}
+      </Section>
+
+      <Section title="Daily missions" sub="Last 14 days">
+        <Tiles tiles={[
+          ['Finished one today', num(latest?.any ?? 0)],
+          ['All three today', num(latest?.all ?? 0), latest?.any ? `${pct(latest.all / latest.any)} of those who finished one` : undefined],
+          ['Full sets', num(p.fullSetDays), 'Player-days with all three done'],
+        ]} />
+        <Bars label="Players finishing missions per day, last 14 days" labelEvery={2}
+          series={[{ name: 'All three', cls: 'ins--returning' }, { name: 'Some, not all', cls: 'ins--new' }]}
+          defaultReadout={`Players finishing missions per day · today ${num(latest?.any ?? 0)} (${num(latest?.all ?? 0)} all three)`}
+          items={p.missionDays.map(d => ({
+            key: String(d.day), label: dayLabel(d.day), value: d.any, parts: [d.all, d.any - d.all],
+            readout: `${weekday(d.day)} ${dayLabel(d.day)}: ${num(d.any)} finished at least one, ${num(d.all)} all three`,
+          }))} />
+        <p className="small">Finished, of players who made progress on it</p>
+        <Meter max={1} rows={p.missions.map(m => ({
+          id: m.id, label: m.title, value: m.tried ? m.done / m.tried : 0,
+          note: `${pct(m.tried ? m.done / m.tried : 0)} of ${num(m.tried)} · set on ${m.days} ${m.days === 1 ? 'day' : 'days'}`,
+        }))} />
+      </Section>
+
+      <Section title="Weekly leagues" sub={`${num(inLeague)} players in ${num(p.leagueGroups)} ${p.leagueGroups === 1 ? 'group' : 'groups'} this week`}>
+        <Meter rows={p.tiers.map(t => ({ id: t.tier, label: t.tier, value: t.players, note: `${num(t.players)} players · ${num(t.thisWeek)} playing this week` }))} />
+        <p className="small muted">
+          {moved ? <>Last week: <b>{num(p.lastWeek.up)}</b> moved up, <b>{num(p.lastWeek.stay)}</b> stayed, <b>{num(p.lastWeek.down)}</b> moved down.</> : 'No finished week yet.'}
+          {' '}Weeks close on Monday 00:00 GMT.
+        </p>
+      </Section>
+    </>
   )
 }
 
@@ -350,6 +403,10 @@ function PlayerDetail({ id }: { id: string }) {
       <Bars label="App time per day, last 30 days" defaultReadout="App time per day, last 30 days"
         items={p.days.map(d => ({ key: String(d.day), label: dayLabel(d.day), value: d.appMinutes, readout: `${weekday(d.day)} ${dayLabel(d.day)}: ${mins(d.appMinutes)}` }))} height={80} />
       <dl className="ins__facts small">
+        <dt>Level</dt><dd>{p.progress.level} · {num(p.progress.xp)} XP{p.progress.xpToday > 0 && ` · ${num(p.progress.xpToday)} today`}{p.progress.xpToday >= 1500 && ' (at the daily cap)'}</dd>
+        <dt>Right in a row</dt><dd>{p.progress.streak} now · best {p.progress.bestStreak}</dd>
+        <dt>League</dt><dd>{p.progress.tier}{p.progress.leagueRank ? ` · #${p.progress.leagueRank} of ${p.progress.leagueSize} this week, score ${p.progress.leagueScore.toFixed(1)}` : ' · not playing this week'}</dd>
+        <dt>Missions</dt><dd>{p.progress.missionsDone7} done in 7 days · {p.progress.fullSetDays} full {p.progress.fullSetDays === 1 ? 'set' : 'sets'} in all</dd>
         <dt>Picks</dt><dd>{picks ? `${pct(p.picks.up / picks)} up · ${pct(p.picks.down / picks)} down · ${pct(p.picks.pass / picks)} pass` : 'None yet'}</dd>
         <dt>Last-second picks</dt><dd>{pct(p.lastSecond)}</dd>
         <dt>Favourite room</dt><dd>{p.favouriteRoom || '–'}</dd>
