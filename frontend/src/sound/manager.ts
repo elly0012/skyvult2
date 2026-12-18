@@ -12,6 +12,7 @@
  *  - A sound that isn't decoded yet is skipped, never played late (slow connections).
  *  - The same sound can't stack (per-sound gap), and at most MAX_VOICES play at once.
  *  - Hidden tab: the whole context suspends (music pauses); it resumes when visible.
+ *  - Music plays only on the game screen (setInGame): it fades out on other pages and back in on Play.
  *  - Missing / undecodable files are remembered as failed and ignored: never a crash.
  *  - Lazily loaded sounds are released after a few minutes unused.
  */
@@ -110,6 +111,8 @@ class SoundManager {
   private voices: { key: string; src: AudioBufferSourceNode; at: number }[] = []
   private music: { src: AudioBufferSourceNode; gain: GainNode } | null = null
   private wantMusic = false
+  /** Music only plays on the game screen (Play); App says when that's open. */
+  private inGame = false
   /** Loop window of the music buffer, from seamless(). */
   private loopPoints: [number, number] | null = null
   private state: SoundState
@@ -285,7 +288,7 @@ class SoundManager {
   // ── Playback ──
   private canPlay(bus: Bus) {
     const s = this.state.settings
-    return !!this.ctx && this.ctx.state === 'running' && !s.muted && (bus === 'music' || s.enabled) && s[bus].on && s[bus].volume > 0
+    return !!this.ctx && this.ctx.state === 'running' && !s.muted && (bus === 'music' ? this.inGame : s.enabled) && s[bus].on && s[bus].volume > 0
   }
 
   private start(key: string, file: string, bus: Bus, gain = 1, gapMs = 120): AudioBuffer | null {
@@ -369,7 +372,27 @@ class SoundManager {
     this.emit({ musicPlaying: true })
   }
 
-  stopMusic() {
+  /**
+   * The game screen opened or closed. Music fades in on it and out everywhere else; the
+   * Music on/off setting is the player's preference and stays as it is.
+   */
+  setInGame(on: boolean) {
+    if (this.inGame === on) return
+    this.inGame = on
+    const s = this.state.settings
+    if (!on) {
+      this.stopMusic(true)
+      if (!s.enabled) setTimeout(() => { if (!this.inGame) this.ctx?.suspend().catch(() => {}) }, MUSIC_FADE * 1000 + 200)
+      return
+    }
+    if (!s.music.on || s.muted || !this.ctx || document.hidden) return
+    // Audio was unlocked earlier in this visit, so it can resume without a new tap.
+    if (this.ctx.state === 'running') void this.playMusic()
+    else this.ctx.resume().catch(() => {}) // onstatechange starts the music
+  }
+
+  /** Fade the music out. `keep` holds on to the decoded track for a quick return to the game. */
+  stopMusic(keep = false) {
     this.wantMusic = false
     const m = this.music
     if (!m || !this.ctx) return
@@ -379,7 +402,7 @@ class SoundManager {
     m.gain.gain.setValueAtTime(m.gain.gain.value, t)
     m.gain.gain.linearRampToValueAtTime(0, t + MUSIC_FADE)
     m.src.stop(t + MUSIC_FADE + 0.05)
-    m.src.onended = () => { m.gain.disconnect(); if (!this.music) { this.buffers.delete(MUSIC); this.lastUsed.delete(MUSIC) } }
+    m.src.onended = () => { m.gain.disconnect(); if (!this.music && !keep) { this.buffers.delete(MUSIC); this.lastUsed.delete(MUSIC) } }
     this.emit({ musicPlaying: false })
   }
 

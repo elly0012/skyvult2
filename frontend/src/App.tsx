@@ -111,6 +111,10 @@ function Shell({ me, parts, onSignOut }: { me: User; parts: string[]; onSignOut:
 
   // Reload on page change so a room an admin paused (or resumed) disappears (or returns) for players.
   useEffect(prefetchScreens, [])
+  // Background music belongs to the game: it plays on Play (and the dev sound lab, to test it) and
+  // fades out on every other page. Signing out unmounts this, which stops it too.
+  useEffect(() => { sound.setInGame(page === 'play' || page === 'sounds') }, [page])
+  useEffect(() => () => sound.setInGame(false), [])
   useEffect(() => {
     api.listRooms().then(rs => { setRooms(rs); setRoomId(id => (rs.some(r => r.id === id) ? id : rs[0]?.id ?? null)) }, (e: Error) => setError(e.message))
   }, [isAdmin, page])
