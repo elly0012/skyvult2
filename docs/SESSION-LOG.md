@@ -18,6 +18,7 @@ Skyvult went live at **https://skyvult.com**. Plans and the full to-do list are 
 | Google sign-in | Google Cloud project `skyvult` on the Elia Korsah Google account; OAuth client "Skyvult web", published (In production). Origins https://skyvult.com and https://www.skyvult.com. Only the client ID is used |
 | Local dev | `server/.env.local` (git-ignored, real keys), dev DB `server/data/skyvult.db` |
 | Alerts | Telegram bot: server start, morning summary, errors, watchdog |
+| Email | **Sending:** Resend (team Wagent-Africa), from `no-reply@skyvult.com`; DNS `resend._domainkey` TXT, `send` MX + TXT. **Receiving:** ImprovMX free plan (account = the owner's Gmail), catch-all `*@skyvult.com` → that Gmail; DNS MX @ mx1/mx2.improvmx.com, TXT @ `v=spf1 include:spf.improvmx.com ~all`. Both tested 18 Dec 2026 |
 
 ### What was done today
 
@@ -70,7 +71,7 @@ Skyvult went live at **https://skyvult.com**. Plans and the full to-do list are 
 ### Open items for the owner
 
 - [ ] Turn on 2FA on the Hetzner and Hostinger accounts
-- [ ] Inbox or forwarding for support@skyvult.com (no mail records on the domain yet)
+- [ ] Gmail → Settings → Accounts → "Send mail as" support@skyvult.com (SMTP smtp.resend.com, port 465, user `resend`, password = the Resend API key)
 - [ ] Create a free uptime monitor account (UptimeRobot or Better Stack)
 - [ ] Commit and push today's work; later merge `go-backend` into `main`
 - [ ] Read the privacy page once (it promises data requests handled within 30 days)
