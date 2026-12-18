@@ -124,6 +124,8 @@ type Engine struct {
 	UsersChanged func(ids []string)
 	// InviteRewarded is called (outside the lock) when an invited friend qualifies.
 	InviteRewarded func(inviterID, friendID, friendName string)
+	// Problem is called (outside the lock) with a short, team-facing description of a failure.
+	Problem func(msg string)
 }
 
 type reward struct{ inviter, friendID, friend string }
@@ -325,6 +327,9 @@ func (e *Engine) save(ctx context.Context, s *sim, o outcome, decided time.Time)
 	}
 	e.mu.Unlock()
 
+	if err != nil && e.Problem != nil {
+		e.Problem(fmt.Sprintf("A round in %s couldn't be saved; its picks will be refunded at the next restart. %v", o.room.Name, err))
+	}
 	if len(changed) > 0 && e.UsersChanged != nil {
 		e.UsersChanged(changed)
 	}

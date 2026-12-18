@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -106,6 +107,8 @@ func (s *Server) sendToTeam(w http.ResponseWriter, r *http.Request, u *store.Use
 	}
 	s.chat.publish(m)
 	writeJSON(w, 200, chatJSON(m))
+	// One alert per player per 10 minutes, so a back-and-forth doesn't buzz every line.
+	s.alert("chat:"+u.ID, 10*time.Minute, fmt.Sprintf("💬 Support message from %s\n“%s”%s", u.Name, preview(text, 300), s.adminLink("inbox")))
 }
 
 func (s *Server) listThreads(w http.ResponseWriter, r *http.Request, _ *store.User) {
@@ -265,6 +268,7 @@ func (s *Server) reportCommunity(w http.ResponseWriter, r *http.Request, u *stor
 		return
 	}
 	s.log.Info("community report", "message", id, "by", u.ID)
+	s.alert("report:"+id, 24*time.Hour, "🚩 A community message was reported. Review it in the app's community chat (the team can remove it)."+s.adminLink("overview"))
 	w.WriteHeader(http.StatusNoContent)
 }
 

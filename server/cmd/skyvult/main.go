@@ -53,6 +53,15 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) == 2 && os.Args[1] == "alert-test" {
+		// skyvult alert-test: sends one message to the Telegram alerts chat.
+		if err := alertTest(); err != nil {
+			log.Error("alert test failed", "err", err)
+			os.Exit(1)
+		}
+		log.Info("alert sent: check Telegram")
+		return
+	}
 	if err := run(log); err != nil {
 		log.Error("server stopped", "err", err)
 		os.Exit(1)
@@ -105,11 +114,12 @@ func run(log *slog.Logger) error {
 	if key := os.Getenv("BMS_API_KEY"); key != "" {
 		nc.SMS = &notify.BMSConfig{APIKey: key, Sender: env("BMS_SENDER_ID", "Skyvult")}
 	}
-	if dev && os.Getenv("SKYVULT_DEV_SEND") != "1" && (nc.Email != nil || nc.SMS != nil) {
+	tg := telegramConfig()
+	if dev && os.Getenv("SKYVULT_DEV_SEND") != "1" && (nc.Email != nil || nc.SMS != nil || tg != nil) {
 		// A dev server stays quiet unless asked: test sign-ups would otherwise get real welcome
-		// emails, and phone codes would cost real SMS.
-		log.Info("dev: email and SMS keys found but not used (set SKYVULT_DEV_SEND=1 to send for real)")
-		nc.Email, nc.SMS = nil, nil
+		// emails, phone codes would cost real SMS, and testing would buzz the team's Telegram.
+		log.Info("dev: email, SMS and Telegram keys found but not used (set SKYVULT_DEV_SEND=1 to send for real)")
+		nc.Email, nc.SMS, tg = nil, nil, nil
 	}
 	publicURL := env("SKYVULT_PUBLIC_URL", os.Getenv("APP_URL"))
 	if publicURL == "" && !dev {
@@ -124,7 +134,7 @@ func run(log *slog.Logger) error {
 	if nc.Email != nil {
 		emailVia = nc.Email.ProviderName()
 	}
-	log.Info("notifications", "email", emailVia, "sms", nc.SMS != nil, "webhook", nc.WebhookSecret != "")
+	log.Info("notifications", "email", emailVia, "sms", nc.SMS != nil, "webhook", nc.WebhookSecret != "", "telegram alerts", tg != nil)
 
 	admins := map[string]bool{}
 	for _, e := range list("SKYVULT_ADMIN_EMAILS") {
@@ -139,11 +149,13 @@ func run(log *slog.Logger) error {
 		Notify:         nc,
 		Google:         gv,
 		LeaderboardTTL: 10 * time.Second,
+		Alerts:         tg,
 	}, st, eng, log)
 
 	engineDone := make(chan struct{})
 	go func() { eng.Run(ctx); close(engineDone) }()
 	go srv.RunAwards(ctx)
+	go srv.RunAlerts(ctx)
 	visitsDone := make(chan struct{})
 	go func() { srv.RunVisits(ctx); close(visitsDone) }()
 	go srv.RunNotifications(ctx)
@@ -167,6 +179,7 @@ func run(log *slog.Logger) error {
 	errc := make(chan error, 1)
 	go func() { errc <- hs.ListenAndServe() }()
 	log.Info("skyvult server listening", "addr", addr, "db", dbPath, "dev", dev)
+	srv.Started()
 
 	select {
 	case err := <-errc:
@@ -182,6 +195,30 @@ func run(log *slog.Logger) error {
 		<-visitsDone // and open visits are written
 	}
 	return nil
+}
+
+// telegramConfig is the team alerts chat, or nil when it isn't set up.
+func telegramConfig() *notify.TelegramConfig {
+	token, chat := os.Getenv("TELEGRAM_BOT_TOKEN"), os.Getenv("TELEGRAM_CHAT_ID")
+	if token == "" || chat == "" {
+		return nil
+	}
+	return &notify.TelegramConfig{Token: token, ChatID: chat}
+}
+
+func alertTest() error {
+	if err := loadEnvFiles(); err != nil {
+		return err
+	}
+	tg := telegramConfig()
+	if tg == nil {
+		return errors.New("set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID first")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	host, _ := os.Hostname()
+	return notify.SendTelegram(ctx, *tg, "✅ Skyvult alerts are connected ("+host+").\n"+
+		"You'll get: support messages, investor enquiries, reported community messages, server errors, and a summary at 07:00 GMT.")
 }
 
 func backup(dest string) error {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/elly0012/skyvult2/server/internal/game"
 	"github.com/elly0012/skyvult2/server/internal/google"
+	"github.com/elly0012/skyvult2/server/internal/notify"
 	"github.com/elly0012/skyvult2/server/internal/store"
 )
 
@@ -35,12 +37,15 @@ type Config struct {
 	PublicURL string
 	// TrustProxy reads the client IP from X-Forwarded-For (only behind your own proxy).
 	TrustProxy bool
+	// Alerts sends team alerts to Telegram; nil turns them off.
+	Alerts *notify.TelegramConfig
 }
 
 type Server struct {
 	boards   boardCache
 	insights insightsCache
 	visits   *presence
+	alerts   *alerts
 	cfg      Config
 	store    *store.Store
 	engine   *game.Engine
@@ -55,10 +60,11 @@ type Server struct {
 }
 
 func New(cfg Config, st *store.Store, eng *game.Engine, log *slog.Logger) *Server {
-	s := &Server{cfg: cfg, boards: boardCache{ttl: cfg.LeaderboardTTL}, store: st, engine: eng, log: log, users: newUserHub(), visits: newPresence(), limits: newLimiter(), now: time.Now,
+	s := &Server{cfg: cfg, boards: boardCache{ttl: cfg.LeaderboardTTL}, store: st, engine: eng, log: log, users: newUserHub(), visits: newPresence(), alerts: newAlerts(cfg.Alerts), limits: newLimiter(), now: time.Now,
 		chat: chatFeed{newFeed()}, community: communityFeed{newFeed()}}
 	eng.UsersChanged = s.pushUsers
 	eng.InviteRewarded = s.inviteRewarded
+	eng.Problem = func(msg string) { s.alert("engine", 10*time.Minute, "⚠️ "+msg) }
 	return s
 }
 
@@ -177,6 +183,7 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 
 func (s *Server) internal(w http.ResponseWriter, r *http.Request, err error) {
 	s.log.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+	s.alert("error", 10*time.Minute, fmt.Sprintf("⚠️ Server error on %s %s\n%s", r.Method, r.URL.Path, preview(err.Error(), 300)))
 	writeError(w, http.StatusInternalServerError, "Something went wrong on our side — please try again")
 }
 

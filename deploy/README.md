@@ -113,6 +113,12 @@ After editing `/etc/skyvult/skyvult.env` on the server: `systemctl restart skyvu
 - **Or Resend** instead of Emailit: set `RESEND_API_KEY` and `RESEND_FROM` (on a domain verified
   in Resend) and leave `EMAILIT_API_KEY` empty. Resend's bounce webhook isn't connected yet, so
   bounced addresses aren't blocked automatically.
+- **Telegram alerts:** put `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in the settings, restart,
+  then check it with the same settings the service uses:
+  `systemd-run --pipe --wait -p EnvironmentFile=/etc/skyvult/skyvult.env -p User=skyvult /opt/skyvult/current/skyvult alert-test`.
+  You'll get support messages, investor
+  enquiries, reported messages, server errors, "server started" after each release, and a summary
+  at 07:00 GMT.
 - **BMS:** the sender ID `Skyvult` has to be approved before texts go out.
 
 ## Restoring a backup

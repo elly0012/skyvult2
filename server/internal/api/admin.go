@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"strings"
@@ -203,6 +204,11 @@ func (s *Server) investorInterest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log.Info("investor lead", "lead", lead.ID)
+	who := lead.Name
+	if lead.Firm != "" {
+		who += " (" + lead.Firm + ")"
+	}
+	s.alert("lead:"+lead.ID, 0, fmt.Sprintf("📈 Investor enquiry from %s\n“%s”%s", who, preview(lead.Message, 400), s.adminLink("investors")))
 	w.WriteHeader(http.StatusNoContent)
 }
 

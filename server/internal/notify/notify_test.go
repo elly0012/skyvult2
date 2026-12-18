@@ -284,3 +284,24 @@ func TestIsTestAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestTelegram(t *testing.T) {
+	srv, c := fakeProvider(t, 200, `{"ok":true,"result":{"message_id":7}}`, nil)
+	cfg := TelegramConfig{Token: "123:SECRET", ChatID: "42", BaseURL: srv.URL}
+	if err := SendTelegram(context.Background(), cfg, "hello"); err != nil {
+		t.Fatal(err)
+	}
+	if c.path != "/bot123:SECRET/sendMessage" || c.body["chat_id"] != "42" || c.body["text"] != "hello" || c.body["disable_web_page_preview"] != true {
+		t.Fatalf("request: %s %v", c.path, c.body)
+	}
+	srv2, _ := fakeProvider(t, 429, `{"ok":false,"error_code":429,"description":"Too Many Requests: retry after 3","parameters":{"retry_after":3}}`, nil)
+	err := SendTelegram(context.Background(), TelegramConfig{Token: "123:SECRET", ChatID: "42", BaseURL: srv2.URL}, "x")
+	if pe, ok := err.(*ProviderError); !ok || !pe.Retryable || pe.RetryAfter != 3*time.Second {
+		t.Fatalf("429: %#v", err)
+	}
+	// A network failure must not leak the token (it's in the URL).
+	err = SendTelegram(context.Background(), TelegramConfig{Token: "123:SECRET", ChatID: "42", BaseURL: "http://127.0.0.1:1"}, "x")
+	if err == nil || strings.Contains(err.Error(), "SECRET") {
+		t.Fatalf("network error: %v", err)
+	}
+}
