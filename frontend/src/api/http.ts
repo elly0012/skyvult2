@@ -1,7 +1,7 @@
 // Real backend client. Endpoints are described in ../../API.md.
 import type { RoundLogEntry,
-  AdminOverview, AdminPlayer, AdminRoom, CommunityEvent, CommunityMessage, RoomReaction, ChatMessage, ChatThread, GameApi, HistoryEntry, InvestorLead, LeaderboardEntry,
-  Referral, Room, RoundState, ShopItem, Tournament, User, Wallet,
+  AdminInsights, AdminOverview, AdminPlayer, AdminRoom, CommunityEvent, CommunityMessage, RoomReaction, ChatMessage, ChatThread, GameApi, HistoryEntry, InvestorLead, LeaderboardEntry,
+  PlayerActivity, Referral, Room, RoundState, ShopItem, Tournament, User, Wallet,
 } from './types'
 
 export function createHttpApi(baseUrl: string): GameApi {
@@ -100,6 +100,8 @@ export function createHttpApi(baseUrl: string): GameApi {
     reply: (id, text) => post<ChatMessage>(`/admin/chat/${id}`, { text }),
     getAdminOverview: () => req<AdminOverview>('/admin/overview'),
     listPlayers: q => req<AdminPlayer[]>(`/admin/players?q=${encodeURIComponent(q)}`),
+    getPlayerActivity: id => req<PlayerActivity>(`/admin/players/${encodeURIComponent(id)}/activity`),
+    getInsights: () => req<AdminInsights>('/admin/insights'),
     adjustPoints: (id, amount, reason) => post<void>(`/admin/players/${id}/points`, { amount, reason }),
     setPlayerStatus: (id, status) => post<void>(`/admin/players/${id}/status`, { status }),
     listAdminRooms: () => req<AdminRoom[]>('/admin/rooms'),

@@ -7,7 +7,8 @@ import (
 )
 
 // Running scores, updated as rounds settle, so the leaderboard never re-adds every pick.
-// period "h" = hourly buckets (for the last 24 hours), "d" = daily (last 7 days), "a" = all time.
+// period "h" = hourly buckets, "d" = daily, "a" = all time. The leaderboard reads the last 24
+// hourly or 7 daily ones; admin Insights reads further back (see PruneScores).
 const scoresSchema = `
 CREATE TABLE IF NOT EXISTS scores (
   period TEXT NOT NULL,
@@ -57,10 +58,11 @@ func AddScore(ctx context.Context, tx *sql.Tx, userID string, delta, at int64) e
 	return err
 }
 
-// PruneScores drops buckets older than any window needs.
+// PruneScores drops buckets older than anything reads: hourly ones after 28 days (the
+// Insights "when people play" grid), daily ones after 400 (activity and retention).
 func (s *Store) PruneScores(ctx context.Context, now int64) error {
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM scores WHERE (period = 'h' AND bucket < ?) OR (period = 'd' AND bucket < ?)`,
-		now/hourMs-48, now/dayMs-14)
+		now/hourMs-28*24, now/dayMs-400)
 	return err
 }
 

@@ -1,4 +1,4 @@
-import { Ban, CirclePause, CirclePlay, Minus, Plus, RotateCcw, Search, ShieldAlert } from 'lucide-react'
+import { Activity, Ban, CirclePause, CirclePlay, Minus, Plus, RotateCcw, Search, ShieldAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, type AdminPlayer, type User } from '../api'
 import { Art, Avatar } from '../components/Art'
@@ -7,9 +7,11 @@ import { Sheet } from '../components/Sheet'
 import { fmt, navigate, timeAgo, useAsync } from '../hooks'
 import { AdminInbox } from './Chat'
 import { AdminNotifications } from '../notifications/AdminNotifications'
+import { Insights, PlayerSheet } from './AdminInsights'
 
 const sections = [
   { id: 'overview', label: 'Overview' },
+  { id: 'insights', label: 'Insights' },
   { id: 'players', label: 'Players' },
   { id: 'rooms', label: 'Rooms' },
   { id: 'tournaments', label: 'Tournaments' },
@@ -38,6 +40,7 @@ export function Admin({ me, section = 'overview' }: { me: User; section?: string
         ))}
       </nav>
       {current === 'overview' && <Overview />}
+      {current === 'insights' && <Insights />}
       {current === 'players' && <Players />}
       {current === 'rooms' && <AdminRooms />}
       {current === 'tournaments' && <NewTournament />}
@@ -83,6 +86,7 @@ function Players() {
   useEffect(() => { const id = setTimeout(() => setQuery(q), 250); return () => clearTimeout(id) }, [q])
   const { data: players, error, reload } = useAsync(() => api.listPlayers(query), [query])
   const [editing, setEditing] = useState<AdminPlayer | null>(null)
+  const [viewing, setViewing] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
 
   async function toggle(p: AdminPlayer) {
@@ -111,6 +115,7 @@ function Players() {
             </span>
             <span className="num">{fmt(p.points)}</span>
             <span className="row__actions">
+              <button className="chip" onClick={() => setViewing(p.id)} aria-label={`Activity of ${p.name}`}><Activity size={13} /> Activity</button>
               <button className="chip" onClick={() => setEditing(p)}>Points</button>
               <button className="chip" onClick={() => toggle(p)} aria-label={p.status === 'active' ? `Suspend ${p.name}` : `Restore ${p.name}`}>
                 {p.status === 'active' ? <><Ban size={13} /> Suspend</> : 'Restore'}
@@ -122,6 +127,7 @@ function Players() {
       <Sheet open={!!editing} onClose={() => setEditing(null)} title={`Adjust points · ${editing?.name ?? ''}`}>
         {editing && <AdjustForm player={editing} onDone={() => { setEditing(null); reload() }} />}
       </Sheet>
+      <PlayerSheet id={viewing} onClose={() => setViewing(null)} />
     </>
   )
 }

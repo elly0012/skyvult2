@@ -212,6 +212,76 @@ export interface AdminPlayer {
 
 export interface AdminRoom extends Room { paused: boolean }
 
+/**
+ * Admin → Insights. Days are GMT (epoch ms of midnight). "Active" on a day means the player had
+ * the app open (a visit started that day) or made a pick. Shares are 0–1.
+ */
+export interface AdminInsights {
+  generatedAt: number
+  active: { today: number; week: number; month: number; /** average daily active ÷ monthly active */ stickiness: number }
+  /** The last 30 days, oldest first. */
+  daily: { day: number; active: number; new: number; rounds: number; appMinutes: number }[]
+  retention: {
+    /** Share who came back exactly 1 / 7 / 30 days after joining, of players who joined long enough ago. */
+    d1: { rate: number; of: number }
+    d7: { rate: number; of: number }
+    d30: { rate: number; of: number }
+    /** The last 8 sign-up weeks, newest first. weeks[k] = share active in week k+1 after joining; null until it's over. */
+    cohorts: { weekStart: number; size: number; weeks: (number | null)[] }[]
+  }
+  /** Players who joined in the last 30 days, step by step. */
+  funnel: { step: string; count: number }[]
+  /** Up/down picks by GMT weekday (0 = Monday) and hour, over the last 28 days. */
+  hours: number[][]
+  /** From the latest settled picks of the last 7 days. */
+  behaviour: {
+    sample: number; up: number; down: number; pass: number
+    /** Share of up/down picks made in the last 2 seconds before the lock. */
+    lastSecond: number
+    /** Average seconds from the round opening to an up/down pick. */
+    decisionSec: number
+    winRate: number
+    /** Share of picks followed by a pick in the same room's next round, by how the pick went. */
+    againAfterWin: number; againAfterLoss: number; againAfterPass: number
+  }
+  /** Visits in the last 7 days. lengths: <1 min, 1–5, 5–15, 15–30, 30–60, 60+ min. */
+  time: { visits: number; players: number; minutesPerDay: number; medianVisitMinutes: number; lengths: number[] }
+  /** Active this week but below the cheapest stake. */
+  outOfPoints: number
+  /** The last 7 days. */
+  rooms: { id: string; name: string; rounds: number; picks: number }[]
+  /** Active on 3+ of the last 30 days, but not in the last 7. */
+  slipping: { id: string; name: string; activeDays: number; lastActive: number }[]
+  /** 3+ hours with the app open today. */
+  longPlay: { id: string; name: string; minutes: number; lastActive: number }[]
+}
+
+export interface PlayerActivity {
+  id: string
+  name: string
+  email: string
+  status: AdminPlayer['status']
+  points: number
+  joinedAt: number
+  /** 0 if never. */
+  lastActiveAt: number
+  /** The last 30 days, oldest first. */
+  days: { day: number; rounds: number; net: number; appMinutes: number }[]
+  activeDays: number
+  visits: number
+  avgVisitMinutes: number
+  rounds: number
+  winRate: number
+  net: number
+  picks: { up: number; down: number; pass: number }
+  lastSecond: number
+  favouriteRoom: string
+  invitedBy: string
+  invited: number
+  invitedPlayed: number
+  dailyClaims: number
+}
+
 export interface NewTournament {
   name: string
   description: string
@@ -315,6 +385,8 @@ export interface GameApi {
   reply(threadId: string, text: string): Promise<ChatMessage>
   getAdminOverview(): Promise<AdminOverview>
   listPlayers(query: string): Promise<AdminPlayer[]>
+  getPlayerActivity(userId: string): Promise<PlayerActivity>
+  getInsights(): Promise<AdminInsights>
   adjustPoints(userId: string, amount: number, reason: string): Promise<void>
   setPlayerStatus(userId: string, status: AdminPlayer['status']): Promise<void>
   listAdminRooms(): Promise<AdminRoom[]>

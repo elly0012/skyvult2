@@ -126,6 +126,8 @@ func run(log *slog.Logger) error {
 	engineDone := make(chan struct{})
 	go func() { eng.Run(ctx); close(engineDone) }()
 	go srv.RunAwards(ctx)
+	visitsDone := make(chan struct{})
+	go func() { srv.RunVisits(ctx); close(visitsDone) }()
 	go srv.RunNotifications(ctx)
 	go func() {
 		for {
@@ -159,6 +161,7 @@ func run(log *slog.Logger) error {
 		defer cancel()
 		hs.Shutdown(shut)
 		<-engineDone // results being saved finish before the database closes
+		<-visitsDone // and open visits are written
 	}
 	return nil
 }

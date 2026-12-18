@@ -107,8 +107,16 @@ func TestScoresWindowsBackfillAndReaders(t *testing.T) {
 		t.Fatal("read connections must be read-only")
 	}
 
-	// Pruning keeps what the windows need, and all-time totals.
+	// Pruning keeps what the windows and Insights need (hourly 28 days, daily 400), and all-time totals.
 	if err := st.PruneScores(ctx, now+30*dayMs); err != nil {
+		t.Fatal(err)
+	}
+	var hourly, daily int
+	st.DB.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE period = 'h'), COUNT(*) FILTER (WHERE period = 'd') FROM scores`).Scan(&hourly, &daily)
+	if hourly != 0 || daily == 0 {
+		t.Fatalf("after 30 days: %d hourly, %d daily buckets", hourly, daily)
+	}
+	if err := st.PruneScores(ctx, now+401*dayMs); err != nil {
 		t.Fatal(err)
 	}
 	if a := board("all"); a["ama"].Net != 90 {

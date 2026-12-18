@@ -97,6 +97,8 @@ func (s *Server) wsMe(w http.ResponseWriter, r *http.Request) {
 	defer c.CloseNow()
 	ch, leave := s.users.join(u.ID)
 	defer leave()
+	s.visits.connect(u.ID, s.now())
+	defer func() { s.visits.disconnect(u.ID, s.now()) }()
 	ctx := c.CloseRead(r.Context())
 	if err := send(ctx, c, userJSON(u)); err != nil {
 		return

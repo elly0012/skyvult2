@@ -2,8 +2,8 @@
 // tournaments, team chat and admin. Same GameApi contract as the HTTP client.
 // Mock only: passwords are checked for length and never stored; anyone can sign in.
 import type { RoundLogEntry,
-  AdminPlayer, ChatMessage, CommunityEvent, CommunityMessage, GameApi, HistoryEntry, InvestorLead, LeaderboardEntry, LedgerEntry, NewTournament,
-  Pick, Room, RoomReaction, RoundState, ShopItem, Tick, Tournament, User,
+  AdminInsights, AdminPlayer, ChatMessage, CommunityEvent, CommunityMessage, GameApi, HistoryEntry, InvestorLead, LeaderboardEntry, LedgerEntry, NewTournament,
+  Pick, PlayerActivity, Room, RoomReaction, RoundState, ShopItem, Tick, Tournament, User,
 } from './types'
 import { isStickerId } from '../stickers/catalog'
 import type { NotificationPrefs, NotifyChannel, NotifyTopic, OutboxItem } from './types'
@@ -785,6 +785,72 @@ export const mockApi: GameApi = {
     saved.extraTournaments.unshift({ ...input, id: uid('t'), players: 0, prizes: input.prizes.filter(Boolean) })
     save()
     await delay(undefined)
+  },
+
+  // Demo figures, made up but steady (seeded), so the Insights page has something to show.
+  async getInsights() {
+    admin()
+    const today = Math.floor(Date.now() / DAY) * DAY
+    const r = (salt: string) => seeded('insights', salt)
+    const daily = Array.from({ length: 30 }, (_, i) => {
+      const day = today - (29 - i) * DAY
+      const weekend = [0, 6].includes(new Date(day).getUTCDay())
+      const active = Math.round((140 + i * 4) * (weekend ? 1.25 : 1) * (0.85 + r(`a${i}`) * 0.3))
+      return { day, active, new: Math.round(active * (0.12 + r(`n${i}`) * 0.1)), rounds: active * Math.round(18 + r(`r${i}`) * 10), appMinutes: active * Math.round(14 + r(`m${i}`) * 8) }
+    })
+    const cohorts = Array.from({ length: 8 }, (_, w) => ({
+      weekStart: today - ((new Date(today).getUTCDay() + 6) % 7) * DAY - w * 7 * DAY,
+      size: Math.round(90 + r(`c${w}`) * 60),
+      weeks: Array.from({ length: 7 }, (_, k) => (k + 1 < w ? round2(0.46 * Math.pow(0.82, k) * (0.9 + r(`c${w}${k}`) * 0.2)) : null)),
+    }))
+    const hours = Array.from({ length: 7 }, (_, d) => Array.from({ length: 24 }, (_, h) => {
+      const evening = Math.exp(-((h - 20) ** 2) / 10), lunch = 0.45 * Math.exp(-((h - 13) ** 2) / 4)
+      return Math.round(2200 * (evening + lunch + 0.04) * (d >= 5 ? 1.3 : 1) * (0.85 + seeded('h', `${d}${h}`) * 0.3))
+    }))
+    const out: AdminInsights = {
+      generatedAt: Date.now(),
+      active: { today: last(daily)!.active, week: 610, month: 1480, stickiness: 0.13 },
+      daily,
+      retention: { d1: { rate: 0.41, of: 620 }, d7: { rate: 0.19, of: 540 }, d30: { rate: 0.08, of: 210 }, cohorts },
+      funnel: [{ step: 'Signed up', count: 742 }, { step: 'Made a pick', count: 655 }, { step: 'Played 4+ rounds', count: 512 },
+        { step: 'Came back another day', count: 318 }, { step: 'Active on 7+ days', count: 96 }],
+      hours,
+      behaviour: { sample: 100_000, up: 47_200, down: 41_900, pass: 10_900, lastSecond: 0.08, decisionSec: 5.6, winRate: 0.47,
+        againAfterWin: 0.81, againAfterLoss: 0.86, againAfterPass: 0.64 },
+      time: { visits: 3910, players: 610, minutesPerDay: 17.4, medianVisitMinutes: 6.5, lengths: [620, 1180, 1040, 590, 330, 150] },
+      outOfPoints: 37,
+      rooms: rooms.map((room, i) => ({ id: room.id, name: room.name, rounds: 3300 - i * 40, picks: Math.round((24_000 - i * 5200) * (0.9 + r(room.id) * 0.2)) })),
+      slipping: botNames.slice(2, 7).map((name, i) => ({ id: name.toLowerCase(), name, activeDays: 14 - i * 2, lastActive: today - (8 + i * 2) * DAY })),
+      longPlay: botNames.slice(9, 11).map((name, i) => ({ id: name.toLowerCase(), name, minutes: 260 - i * 50, lastActive: Date.now() - i * 60_000 })),
+    }
+    return delay(out)
+  },
+
+  async getPlayerActivity(userId) {
+    admin()
+    const u = me()
+    const isMe = userId === u.id
+    const name = isMe ? u.name : botNames.find(b => b.toLowerCase() === userId)
+    if (!name) throw new Error('Player not found')
+    const today = Math.floor(Date.now() / DAY) * DAY
+    const days = Array.from({ length: 30 }, (_, i) => {
+      const on = seeded(name, `on${i}`) < 0.55
+      const rounds = on ? Math.round(5 + seeded(name, `r${i}`) * 40) : 0
+      return { day: today - (29 - i) * DAY, rounds, net: on ? round2((seeded(name, `n${i}`) - 0.5) * rounds * 0.6) : 0, appMinutes: on ? Math.round(rounds * 0.6 + seeded(name, `m${i}`) * 20) : 0 }
+    })
+    const played = days.filter(d => d.rounds > 0)
+    const rounds = played.reduce((n, d) => n + d.rounds, 0) + Math.round(seeded(name, 'old') * 300)
+    const out: PlayerActivity = {
+      id: userId, name, email: isMe ? u.email : `${userId}@example.com`, status: isMe ? 'active' : saved.botStatus[userId] ?? 'active',
+      points: isMe ? u.points : round2(100 + (seeded(name, 'pts') - 0.4) * 60 + (saved.botPoints[userId] ?? 0)),
+      joinedAt: today - Math.round(40 + seeded(name, 'j') * 60) * DAY, lastActiveAt: Date.now() - Math.round(seeded(name, 'l') * 3 * DAY),
+      days, activeDays: played.length, visits: played.length * 2 + 3, avgVisitMinutes: round2(6 + seeded(name, 'v') * 12),
+      rounds, winRate: round2(0.4 + seeded(name, 'w') * 0.15), net: round2(played.reduce((n, d) => n + d.net, 0)),
+      picks: { up: Math.round(rounds * 0.52), down: Math.round(rounds * 0.48), pass: Math.round(rounds * 0.1) },
+      lastSecond: round2(seeded(name, 'ls') * 0.2), favouriteRoom: rooms[Math.floor(seeded(name, 'fav') * rooms.length)].name,
+      invitedBy: '', invited: Math.floor(seeded(name, 'inv') * 4), invitedPlayed: Math.floor(seeded(name, 'inv') * 2), dailyClaims: Math.round(seeded(name, 'dc') * 25),
+    }
+    return delay(out)
   },
 
   async listInvestorLeads() {

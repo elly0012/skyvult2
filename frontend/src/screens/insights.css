@@ -1,0 +1,83 @@
+/* Admin → Insights. Series colours: returning/new are the validated blue/orange pair for the
+   dark surface; up/down are the game's own; single series and the heat scale use the lime accent. */
+.ins { display: flex; flex-direction: column; gap: 12px; }
+.ins__note { margin: 0; }
+.ins__note .link { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; }
+.ins__section { display: flex; flex-direction: column; gap: 12px; }
+.ins__section h3, .ins__section > p { margin: 0; }
+.ins h4 { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
+
+.ins__tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.ins__tile { padding: 12px 14px; border-radius: var(--r-sm); background: var(--surface); display: flex; flex-direction: column; gap: 2px; }
+
+.ins--returning { background: #338ced; }
+.ins--new { background: #e76624; }
+.ins--one { background: var(--accent); }
+.ins--up { background: var(--up); color: #10132a; }
+.ins--down { background: var(--down); color: #10132a; }
+.ins--pass { background: var(--faint); color: var(--text); }
+
+.ins__chart { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.ins__readout { min-height: 1.4em; color: var(--text); font-variant-numeric: tabular-nums; }
+.ins__legend { display: flex; gap: 14px; color: var(--muted); }
+.ins__legend span { display: inline-flex; align-items: center; gap: 6px; }
+.ins__swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+.ins__bars { display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--line); }
+.ins__col { flex: 1; height: 100%; display: flex; align-items: flex-end; cursor: default; outline: none; border-radius: 4px 4px 0 0; }
+.ins__col.on, .ins__col:focus-visible { background: var(--surface-2, rgba(248, 250, 252, 0.08)); }
+.ins__stack { width: 100%; display: flex; flex-direction: column-reverse; gap: 2px; min-height: 0; }
+.ins__stack > span { display: block; min-height: 2px; }
+.ins__stack > span:last-child { border-radius: 4px 4px 0 0; }
+.ins__axis { display: flex; gap: 2px; }
+.ins__axis span { flex: 1; white-space: nowrap; overflow: visible; font-size: 10.5px; }
+
+.ins__table summary { cursor: pointer; color: var(--muted); }
+.ins__table table, .ins__cohorts { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.ins__table th, .ins__table td, .ins__cohorts th, .ins__cohorts td { padding: 5px 8px; text-align: right; border-bottom: 1px solid var(--line); }
+.ins__table th:first-child, .ins__table td:first-child, .ins__cohorts th:first-child, .ins__cohorts td:first-child { text-align: left; }
+.ins__table th, .ins__cohorts th { color: var(--muted); font-weight: 500; }
+.ins__scroll { overflow-x: auto; }
+.ins__cohorts caption { text-align: left; padding-bottom: 6px; }
+.ins__cohorts .ins__cell { text-align: center; border: 2px solid var(--panel); border-radius: 6px; min-width: 44px; }
+
+.ins__again { display: flex; flex-direction: column; gap: 8px; }
+.ins__funnel p, .ins__again p { margin: 0; }
+/* One grid for all rows, so every track starts and ends at the same place. */
+.ins__funnel, .ins__meter { display: grid; grid-template-columns: minmax(110px, 160px) 1fr auto; align-items: center; gap: 8px 10px; }
+.ins__funnel > p { grid-column: 1 / -1; }
+.ins__fstep, .ins__meter li { display: contents; }
+.ins__track { height: 12px; border-radius: 4px; background: var(--surface); overflow: hidden; display: block; }
+.ins__track > span { display: block; height: 100%; border-radius: 4px; min-width: 2px; }
+.ins__meter { list-style: none; margin: 0; padding: 0; }
+
+.ins__heat { display: flex; flex-direction: column; gap: 2px; overflow-x: auto; }
+.ins__hrow { display: grid; grid-template-columns: 34px repeat(24, minmax(12px, 1fr)); gap: 2px; align-items: center; }
+.ins__hcell { aspect-ratio: 1; border-radius: 3px; outline: none; }
+.ins__hcell.on, .ins__hcell:focus-visible { box-shadow: 0 0 0 2px var(--text); }
+.ins__hours span { font-size: 10px; }
+.ins__scale { display: flex; align-items: center; gap: 8px; }
+.ins__scale i { width: 90px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(193, 241, 98, 0.1), rgba(193, 241, 98, 0.95)); }
+
+.ins__mix { display: flex; gap: 2px; height: 30px; border-radius: 6px; overflow: hidden; }
+.ins__mix span { display: flex; align-items: center; padding: 0 10px; white-space: nowrap; font-size: 12.5px; min-width: 0; overflow: hidden; }
+.ins__mix b { font-weight: 600; margin-right: 4px; }
+.ins__flag { padding: 8px 12px; border-radius: var(--r-sm); background: rgba(255, 155, 138, 0.12); border: 1px solid rgba(255, 155, 138, 0.35); }
+
+.ins__lists { gap: 16px; align-items: start; }
+.ins__people { padding: 0; background: none; }
+.ins__people .row { padding: 0; }
+.ins__person { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 4px; border-radius: var(--r-sm); }
+.ins__person:hover, .ins__person:focus-visible { background: var(--surface); }
+
+.ins--sheet .row { border: 0; }
+.ins__facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; }
+.ins__facts dt { color: var(--muted); }
+.ins__facts dd { margin: 0; }
+
+@media (max-width: 640px) {
+  .ins__lists { grid-template-columns: 1fr !important; }
+  .ins__funnel, .ins__meter { grid-template-columns: 1fr auto; }
+  .ins__fstep > :first-child, .ins__meter li > :first-child { grid-column: 1 / -1; margin-top: 4px; }
+  .ins__axis span { font-size: 9.5px; }
+}

@@ -38,14 +38,16 @@ type Config struct {
 }
 
 type Server struct {
-	boards boardCache
-	cfg    Config
-	store  *store.Store
-	engine *game.Engine
-	log    *slog.Logger
-	users  *userHub
-	limits *limiter
-	now    func() time.Time
+	boards   boardCache
+	insights insightsCache
+	visits   *presence
+	cfg      Config
+	store    *store.Store
+	engine   *game.Engine
+	log      *slog.Logger
+	users    *userHub
+	limits   *limiter
+	now      func() time.Time
 
 	chat      chatFeed
 	community communityFeed
@@ -53,7 +55,7 @@ type Server struct {
 }
 
 func New(cfg Config, st *store.Store, eng *game.Engine, log *slog.Logger) *Server {
-	s := &Server{cfg: cfg, boards: boardCache{ttl: cfg.LeaderboardTTL}, store: st, engine: eng, log: log, users: newUserHub(), limits: newLimiter(), now: time.Now,
+	s := &Server{cfg: cfg, boards: boardCache{ttl: cfg.LeaderboardTTL}, store: st, engine: eng, log: log, users: newUserHub(), visits: newPresence(), limits: newLimiter(), now: time.Now,
 		chat: chatFeed{newFeed()}, community: communityFeed{newFeed()}}
 	eng.UsersChanged = s.pushUsers
 	eng.InviteRewarded = s.inviteRewarded
@@ -114,6 +116,8 @@ func (s *Server) Handler() http.Handler {
 	// Admin (every one checks the role on the server) & investors
 	mux.HandleFunc("GET /api/admin/overview", s.admin(s.adminOverview))
 	mux.HandleFunc("GET /api/admin/players", s.admin(s.adminPlayers))
+	mux.HandleFunc("GET /api/admin/players/{id}/activity", s.admin(s.adminPlayerActivity))
+	mux.HandleFunc("GET /api/admin/insights", s.admin(s.adminInsights))
 	mux.HandleFunc("POST /api/admin/players/{id}/points", s.admin(s.adminAdjustPoints))
 	mux.HandleFunc("POST /api/admin/players/{id}/status", s.admin(s.adminSetStatus))
 	mux.HandleFunc("GET /api/admin/rooms", s.admin(s.adminRooms))

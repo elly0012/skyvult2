@@ -72,6 +72,8 @@ The wireframe showed screens, not rules. The mock uses these and the UI text dep
 | POST | `/api/investors/interest` | `InvestorInterest` | 204 (public, no login; rate-limit per IP) |
 | GET | `/api/admin/overview` | | `AdminOverview` |
 | GET | `/api/admin/players?q=` | | `AdminPlayer[]` |
+| GET | `/api/admin/players/:id/activity` | | `PlayerActivity`: one player's last 30 days, pick habits, invites |
+| GET | `/api/admin/insights` | | `AdminInsights`: activity, retention, funnel, play times and habits (reused for 1 min) |
 | POST | `/api/admin/players/:id/points` | `{ amount, reason }` | 204; ledger `kind: "admin"` on that player |
 | POST | `/api/admin/players/:id/status` | `{ status: "active" \| "suspended" }` | 204 |
 | GET | `/api/admin/rooms` | | `AdminRoom[]` |
@@ -206,3 +208,18 @@ The mock (`src/api/mock.ts`, "Notifications") is the reference: it delivers into
   check refuses other countries. Phone codes use `sms_type: "otp"` (BMS's OTP route, small extra charge). The key is in
   the URL: never log request URLs. BMS documents no inbound STOP replies, so texts say "Opt out in Profile" instead.
 - Keys live only in the server environment (`EMAILIT_API_KEY`, `EMAIL_FROM`, `EMAILIT_WEBHOOK_SECRET`, `BMS_API_KEY`, `BMS_SENDER_ID`).
+
+## Activity insights (admin)
+
+Admin → Insights and each player's Activity sheet. Days and hours are GMT.
+
+- **Visits.** While a signed-in player has the app open, `/ws/me` is connected. A visit runs from
+  the first connection to the last one closing; gaps under 5 minutes (reloads, flaky networks)
+  don't split it. Only the player, start and end are stored (table `visits`): no IP, device or
+  page. Time in a background tab counts as "app open".
+- **Active** on a day = a visit started that day, or a pick settled that day.
+- Picks come from the running score tables (hourly kept 28 days, daily 400 days), so the page
+  stays cheap however many picks there are. Pick habits (timing, playing on after a loss) use the
+  latest 100,000 settled picks of the last 7 days.
+- Before this, the server kept no visits, so time-in-app and retention start filling in from the
+  day it's deployed (picks already count).
