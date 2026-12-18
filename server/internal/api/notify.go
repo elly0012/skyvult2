@@ -26,11 +26,14 @@ import (
 // NotifyConfig holds the provider settings. A nil Email or SMS means that channel isn't set up:
 // messages for it are written to the outbox as "skipped" instead of being sent.
 type NotifyConfig struct {
-	Email         *notify.EmailitConfig
+	Email         *notify.EmailConfig
 	SMS           *notify.BMSConfig
 	WebhookSecret string // EMAILIT_WEBHOOK_SECRET
 	Secret        string // signs unsubscribe links and phone codes (from SKYVULT_SECRET or the database)
 	Dev           bool   // dev only: print phone codes / reset links to the server log when SMS / email isn't set up
+	// SkipTestAddresses never emails reserved test domains (example.com, *.test, *.example, …),
+	// such as load-test accounts: those can only bounce. On in the real server, off in tests.
+	SkipTestAddresses bool
 }
 
 const (
@@ -113,6 +116,8 @@ func (s *Server) deliver(ctx context.Context, d delivery) (*store.OutboxItem, er
 			return nil, err
 		case suppressed:
 			item.Status, item.Reason = "skipped", "address bounced or complained"
+		case s.cfg.Notify.SkipTestAddresses && notify.IsTestAddress(d.to):
+			item.Status, item.Reason = "skipped", "test address (example or test domain)"
 		case s.cfg.Notify.Email == nil:
 			item.Status, item.Reason = "skipped", "email isn't set up on this server"
 			if s.cfg.Notify.Dev && d.template == "password-reset" {
@@ -299,7 +304,7 @@ func (s *Server) sendJob(ctx context.Context, j store.Job) error {
 		return s.store.RetryJob(ctx, j.ID, now.Add(wait).UnixMilli())
 	}
 	if j.Channel == "email" && s.cfg.Notify.Email != nil {
-		time.Sleep(550 * time.Millisecond) // Emailit allows 2 emails a second
+		time.Sleep(550 * time.Millisecond) // Emailit and Resend both allow 2 a second by default
 	}
 	return s.store.FinishJob(ctx, j.ID, now.UnixMilli())
 }

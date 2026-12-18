@@ -34,12 +34,22 @@ func (e *ProviderError) Error() string { return e.Message }
 // queued. 2 emails/second and a daily cap per workspace; 429 carries retry-after. Retry 409/429/5xx
 // with the same Idempotency-Key (replayed for 24 h).
 
-type EmailitConfig struct {
-	APIKey  string // EMAILIT_API_KEY ("secret_…", scope "sending" is enough)
-	From    string // EMAIL_FROM, on a verified domain
-	ReplyTo string // EMAIL_REPLY_TO (optional)
-	BaseURL string // default https://api.emailit.com/v2
-	Client  *http.Client
+// EmailConfig is the email provider: Emailit (the default) or Resend.
+type EmailConfig struct {
+	Provider string // "emailit" (or "") or "resend"
+	APIKey   string // EMAILIT_API_KEY ("secret_…", scope "sending" is enough) or RESEND_API_KEY ("re_…")
+	From     string // on a domain verified with the provider
+	ReplyTo  string // optional
+	BaseURL  string // default https://api.emailit.com/v2 or https://api.resend.com
+	Client   *http.Client
+}
+
+// ProviderName is how the provider appears in logs and the outbox.
+func (c EmailConfig) ProviderName() string {
+	if c.Provider == "resend" {
+		return "Resend"
+	}
+	return "Emailit"
 }
 
 type OutgoingEmail struct {
@@ -61,7 +71,10 @@ func client(c *http.Client) *http.Client {
 	return &http.Client{Timeout: 15 * time.Second}
 }
 
-func SendEmail(ctx context.Context, cfg EmailitConfig, m OutgoingEmail) (id string, err error) {
+func SendEmail(ctx context.Context, cfg EmailConfig, m OutgoingEmail) (id string, err error) {
+	if cfg.Provider == "resend" {
+		return sendResend(ctx, cfg, m)
+	}
 	body := map[string]any{
 		"from": cfg.From, "to": []string{m.To}, "subject": m.Subject, "html": m.HTML, "text": m.Text,
 		"tracking": false, // no open/click tracking on account and game messages
@@ -122,6 +135,93 @@ func SendEmail(ctx context.Context, cfg EmailitConfig, m OutgoingEmail) (id stri
 		Retryable:  res.StatusCode == 409 || res.StatusCode == 429 || res.StatusCode >= 500,
 		RetryAfter: seconds(retryAfter),
 	}
+}
+
+// ── Resend ───────────────────────────────────────────────────────────────
+// POST https://api.resend.com/emails, Authorization: Bearer <key>, JSON body; 200 {"id": …}.
+// Errors are {"statusCode", "name", "message"}. Retry 409 (same idempotency key still in flight),
+// 429 and 5xx with the same Idempotency-Key (kept for 24 h). Resend tracks no opens or clicks
+// unless the domain is set to.
+
+func sendResend(ctx context.Context, cfg EmailConfig, m OutgoingEmail) (string, error) {
+	body := map[string]any{"from": cfg.From, "to": []string{m.To}, "subject": m.Subject, "html": m.HTML, "text": m.Text}
+	if cfg.ReplyTo != "" {
+		body["reply_to"] = cfg.ReplyTo
+	}
+	if m.UnsubscribeURL != "" {
+		body["headers"] = map[string]string{
+			"List-Unsubscribe":      "<" + m.UnsubscribeURL + ">",
+			"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+		}
+	}
+	var tags []map[string]string
+	for k, v := range m.Meta { // tag names and values: ASCII letters, numbers, _ and - only
+		tags = append(tags, map[string]string{"name": keyChars.ReplaceAllString(k, "_"), "value": keyChars.ReplaceAllString(v, "_")})
+	}
+	if len(tags) > 0 {
+		body["tags"] = tags
+	}
+	raw, _ := json.Marshal(body)
+	base := cfg.BaseURL
+	if base == "" {
+		base = "https://api.resend.com"
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", base+"/emails", bytes.NewReader(raw))
+	if err != nil {
+		return "", err
+	}
+	key := keyChars.ReplaceAllString(m.IdempotencyKey, "_")
+	if len(key) > 256 {
+		key = key[:256]
+	}
+	req.Header.Set("Authorization", "Bearer "+cfg.APIKey)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", key)
+	res, err := client(cfg.Client).Do(req)
+	if err != nil {
+		return "", &ProviderError{Message: "Resend: " + scrubErr(err), Retryable: true}
+	}
+	defer res.Body.Close()
+	var out struct {
+		ID      string `json:"id"`
+		Message string `json:"message"`
+		Name    string `json:"name"`
+	}
+	json.NewDecoder(res.Body).Decode(&out)
+	if res.StatusCode >= 200 && res.StatusCode < 300 {
+		return out.ID, nil
+	}
+	msg := out.Message
+	if msg == "" {
+		msg = "request failed"
+	}
+	return "", &ProviderError{
+		Message:    fmt.Sprintf("Resend %d: %s", res.StatusCode, msg),
+		Status:     res.StatusCode,
+		Retryable:  res.StatusCode == 409 || res.StatusCode == 429 || res.StatusCode >= 500,
+		RetryAfter: seconds(res.Header.Get("Retry-After")),
+	}
+}
+
+// IsTestAddress is true for addresses on domains reserved for testing and examples (RFC 2606,
+// RFC 6761), such as the load test's: mail to them can only bounce and hurt the sender's standing.
+func IsTestAddress(addr string) bool {
+	_, domain, ok := strings.Cut(strings.ToLower(strings.TrimSpace(addr)), "@")
+	if !ok {
+		return false
+	}
+	domain = strings.TrimSuffix(domain, ".")
+	for _, d := range []string{"example.com", "example.net", "example.org"} {
+		if domain == d || strings.HasSuffix(domain, "."+d) {
+			return true
+		}
+	}
+	for _, tld := range []string{".example", ".test", ".invalid", ".localhost", ".local"} {
+		if strings.HasSuffix("."+domain, tld) {
+			return true
+		}
+	}
+	return false
 }
 
 // VerifyEmailitWebhook checks X-Emailit-Signature: hex HMAC-SHA256 of "timestamp.rawBody", keyed with

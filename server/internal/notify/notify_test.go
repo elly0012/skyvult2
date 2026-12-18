@@ -143,7 +143,7 @@ func fakeProvider(t *testing.T, status int, reply string, headers map[string]str
 
 func TestEmailitRequest(t *testing.T) {
 	srv, c := fakeProvider(t, 200, `{"object":"email","id":"em_1","status":"accepted"}`, nil)
-	id, err := SendEmail(context.Background(), EmailitConfig{APIKey: "secret_test", From: "Skyvult <hello@mail.skyvult.com>", BaseURL: srv.URL},
+	id, err := SendEmail(context.Background(), EmailConfig{APIKey: "secret_test", From: "Skyvult <hello@mail.skyvult.com>", BaseURL: srv.URL},
 		OutgoingEmail{To: "kofi@example.com", Subject: "Hi", HTML: "<p>Hi</p>", Text: "Hi", IdempotencyKey: "welcome:u1", UnsubscribeURL: "https://skyvult.com/u/t", Meta: map[string]string{"template": "welcome"}})
 	if err != nil || id != "em_1" {
 		t.Fatalf("send: %q %v", id, err)
@@ -162,13 +162,13 @@ func TestEmailitRequest(t *testing.T) {
 
 func TestEmailitErrors(t *testing.T) {
 	srv, _ := fakeProvider(t, 429, `{"error":"Rate limit exceeded","retry_after":1}`, map[string]string{"Retry-After": "1"})
-	_, err := SendEmail(context.Background(), EmailitConfig{APIKey: "k", BaseURL: srv.URL}, OutgoingEmail{To: "kofi@example.com", IdempotencyKey: "k"})
+	_, err := SendEmail(context.Background(), EmailConfig{APIKey: "k", BaseURL: srv.URL}, OutgoingEmail{To: "kofi@example.com", IdempotencyKey: "k"})
 	pe, ok := err.(*ProviderError)
 	if !ok || !pe.Retryable || pe.RetryAfter != time.Second || strings.Contains(pe.Message, "kofi") {
 		t.Fatalf("429: %#v", err)
 	}
 	srv2, _ := fakeProvider(t, 422, `{"error":"Invalid recipient"}`, nil)
-	_, err = SendEmail(context.Background(), EmailitConfig{APIKey: "k", BaseURL: srv2.URL}, OutgoingEmail{To: "x", IdempotencyKey: "k"})
+	_, err = SendEmail(context.Background(), EmailConfig{APIKey: "k", BaseURL: srv2.URL}, OutgoingEmail{To: "x", IdempotencyKey: "k"})
 	if pe := err.(*ProviderError); pe.Retryable || pe.Message != "Emailit 422: Invalid recipient" {
 		t.Fatalf("422: %#v", pe)
 	}
@@ -233,5 +233,54 @@ func TestBMS(t *testing.T) {
 func TestMasks(t *testing.T) {
 	if MaskEmail("kofi@gmail.com") != "k***@gmail.com" || MaskPhone("+233201234567") != "+233 •••• 567" {
 		t.Fatal(MaskEmail("kofi@gmail.com"), MaskPhone("+233201234567"))
+	}
+}
+
+func TestResendRequest(t *testing.T) {
+	srv, c := fakeProvider(t, 200, `{"id":"49a3999c-0ce1-4ea6-ab68-afcd6dc2e794"}`, nil)
+	cfg := EmailConfig{Provider: "resend", APIKey: "re_test", From: "Skyvult <no-reply@skyvult.com>", ReplyTo: "help@skyvult.com", BaseURL: srv.URL}
+	id, err := SendEmail(context.Background(), cfg, OutgoingEmail{To: "kofi@example.com", Subject: "Hi", HTML: "<p>Hi</p>", Text: "Hi",
+		IdempotencyKey: "welcome:u1", UnsubscribeURL: "https://skyvult.com/u/t", Meta: map[string]string{"template": "daily-reminder"}})
+	if err != nil || id != "49a3999c-0ce1-4ea6-ab68-afcd6dc2e794" {
+		t.Fatalf("send: %q %v", id, err)
+	}
+	if c.path != "/emails" || c.header.Get("Authorization") != "Bearer re_test" || c.header.Get("Idempotency-Key") != "welcome_u1" {
+		t.Fatalf("request: %s %v", c.path, c.header)
+	}
+	if c.body["reply_to"] != "help@skyvult.com" || c.body["from"] != cfg.From || c.body["tracking"] != nil {
+		t.Fatalf("body: %v", c.body)
+	}
+	if h := c.body["headers"].(map[string]any); h["List-Unsubscribe"] != "<https://skyvult.com/u/t>" {
+		t.Fatalf("headers: %v", h)
+	}
+	tags := c.body["tags"].([]any)
+	if tag := tags[0].(map[string]any); len(tags) != 1 || tag["name"] != "template" || tag["value"] != "daily-reminder" {
+		t.Fatalf("tags: %v", tags)
+	}
+}
+
+func TestResendErrors(t *testing.T) {
+	srv, _ := fakeProvider(t, 429, `{"statusCode":429,"name":"rate_limit_exceeded","message":"Too many requests"}`, map[string]string{"Retry-After": "2"})
+	_, err := SendEmail(context.Background(), EmailConfig{Provider: "resend", APIKey: "k", BaseURL: srv.URL}, OutgoingEmail{To: "kofi@example.com", IdempotencyKey: "k"})
+	pe, ok := err.(*ProviderError)
+	if !ok || !pe.Retryable || pe.RetryAfter != 2*time.Second || strings.Contains(pe.Message, "kofi") {
+		t.Fatalf("429: %#v", err)
+	}
+	srv2, _ := fakeProvider(t, 403, `{"statusCode":403,"name":"validation_error","message":"The skyvult.com domain is not verified"}`, nil)
+	_, err = SendEmail(context.Background(), EmailConfig{Provider: "resend", APIKey: "k", BaseURL: srv2.URL}, OutgoingEmail{To: "x", IdempotencyKey: "k"})
+	if pe := err.(*ProviderError); pe.Retryable || pe.Message != "Resend 403: The skyvult.com domain is not verified" {
+		t.Fatalf("403: %#v", pe)
+	}
+}
+
+func TestIsTestAddress(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"load-1-2@loadtest.example": true, "kofi@example.com": true, "a@mail.example.org": true, "b@skyvult.test": true,
+		"c@nowhere.invalid": true, "d@box.localhost": true, "Ama@Example.COM": true,
+		"ama@gmail.com": false, "kofi@examples.com": false, "x@example.com.gh": false, "no-at-sign": false,
+	} {
+		if got := IsTestAddress(addr); got != want {
+			t.Errorf("%s: %v, want %v", addr, got, want)
+		}
 	}
 }

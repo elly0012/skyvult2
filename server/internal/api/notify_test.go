@@ -77,7 +77,7 @@ func newNotifyServer(t *testing.T, providers bool) (*httptest.Server, *Server, *
 	fake := newFakeProviders(t)
 	nc := NotifyConfig{Secret: "test-secret", WebhookSecret: "whsec_test"}
 	if providers {
-		nc.Email = &notify.EmailitConfig{APIKey: "secret_x", From: "Skyvult <hello@mail.skyvult.test>", BaseURL: fake.srv.URL}
+		nc.Email = &notify.EmailConfig{APIKey: "secret_x", From: "Skyvult <hello@mail.skyvult.test>", BaseURL: fake.srv.URL}
 		nc.SMS = &notify.BMSConfig{APIKey: "bmskey", Sender: "Skyvult", BaseURL: fake.srv.URL}
 	}
 	srv := New(Config{AdminEmails: map[string]bool{"boss@skyvult.test": true}, PublicURL: "https://skyvult.test", Notify: nc}, st, eng, log)
@@ -542,5 +542,24 @@ func TestInviteRewardNotifies(t *testing.T) {
 	last := fake.sentEmails()[len(fake.sentEmails())-1]
 	if last["subject"] != "Juno played 4 rounds: +20 points" || last["to"].([]any)[0] != "mika@example.com" {
 		t.Fatalf("invite reward email: %v", last["subject"])
+	}
+}
+
+// The real server never emails reserved test domains, such as load-test accounts.
+func TestTestAddressesNotEmailed(t *testing.T) {
+	ts, srv, fake := newNotifyServer(t, true)
+	srv.cfg.Notify.SkipTestAddresses = true
+	ctx := context.Background()
+	signUp(t, newClient(t, ts), "Load", "load-1-1@loadtest.example")
+	signUp(t, newClient(t, ts), "Ama", "ama@skyvult.com")
+	srv.SendDue(ctx)
+	emails := fake.sentEmails()
+	if len(emails) != 1 || emails[0]["to"].([]any)[0] != "ama@skyvult.com" {
+		t.Fatalf("sent: %v", emails)
+	}
+	var reason string
+	srv.store.DB.QueryRow(`SELECT reason FROM outbox WHERE status = 'skipped'`).Scan(&reason)
+	if reason != "test address (example or test domain)" {
+		t.Fatalf("outbox reason: %q", reason)
 	}
 }

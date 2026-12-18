@@ -78,8 +78,8 @@ settings file with a freshly generated `SKYVULT_SECRET`, and installs the servic
 ssh root@203.0.113.10
 nano /etc/skyvult/skyvult.env
 ```
-At least set `SKYVULT_ADMIN_EMAILS` to the email you'll sign up with. Add the Emailit, BMS and
-Google keys when you have them. Anything left empty is simply switched off.
+At least set `SKYVULT_ADMIN_EMAILS` to the email you'll sign up with. Add the email (Emailit or
+Resend), BMS and Google keys when you have them. Anything left empty is simply switched off.
 Never put these keys in the repo (`.env.example` stays empty).
 
 ### 7. Ship it
@@ -110,6 +110,9 @@ After editing `/etc/skyvult/skyvult.env` on the server: `systemctl restart skyvu
 - **Emailit:** verify the sending domain `mail.skyvult.com` (Emailit gives you DNS records to add).
   Set the webhook URL to `https://skyvult.com/api/webhooks/emailit` and copy its signing secret into
   `EMAILIT_WEBHOOK_SECRET`. Send a test from Admin → Notifications.
+- **Or Resend** instead of Emailit: set `RESEND_API_KEY` and `RESEND_FROM` (on a domain verified
+  in Resend) and leave `EMAILIT_API_KEY` empty. Resend's bounce webhook isn't connected yet, so
+  bounced addresses aren't blocked automatically.
 - **BMS:** the sender ID `Skyvult` has to be approved before texts go out.
 
 ## Restoring a backup

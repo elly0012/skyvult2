@@ -60,7 +60,7 @@ func main() {
 }
 
 func run(log *slog.Logger) error {
-	if err := loadDotEnv(".env"); err != nil {
+	if err := loadEnvFiles(); err != nil {
 		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -88,14 +88,28 @@ func run(log *slog.Logger) error {
 		}
 	}
 	nc := api.NotifyConfig{Secret: secret, WebhookSecret: os.Getenv("EMAILIT_WEBHOOK_SECRET"), Dev: dev}
-	if key := os.Getenv("EMAILIT_API_KEY"); key != "" {
-		nc.Email = &notify.EmailitConfig{APIKey: key, From: os.Getenv("EMAIL_FROM"), ReplyTo: os.Getenv("EMAIL_REPLY_TO")}
+	nc.SkipTestAddresses = true
+	switch {
+	case os.Getenv("EMAILIT_API_KEY") != "":
+		nc.Email = &notify.EmailConfig{Provider: "emailit", APIKey: os.Getenv("EMAILIT_API_KEY"), From: os.Getenv("EMAIL_FROM"), ReplyTo: os.Getenv("EMAIL_REPLY_TO")}
 		if nc.Email.From == "" {
 			return errors.New("EMAIL_FROM is required when EMAILIT_API_KEY is set")
+		}
+	case os.Getenv("RESEND_API_KEY") != "":
+		nc.Email = &notify.EmailConfig{Provider: "resend", APIKey: os.Getenv("RESEND_API_KEY"),
+			From: env("RESEND_FROM", os.Getenv("EMAIL_FROM")), ReplyTo: env("RESEND_REPLY_TO", os.Getenv("EMAIL_REPLY_TO"))}
+		if nc.Email.From == "" {
+			return errors.New("RESEND_FROM (or EMAIL_FROM) is required when RESEND_API_KEY is set")
 		}
 	}
 	if key := os.Getenv("BMS_API_KEY"); key != "" {
 		nc.SMS = &notify.BMSConfig{APIKey: key, Sender: env("BMS_SENDER_ID", "Skyvult")}
+	}
+	if dev && os.Getenv("SKYVULT_DEV_SEND") != "1" && (nc.Email != nil || nc.SMS != nil) {
+		// A dev server stays quiet unless asked: test sign-ups would otherwise get real welcome
+		// emails, and phone codes would cost real SMS.
+		log.Info("dev: email and SMS keys found but not used (set SKYVULT_DEV_SEND=1 to send for real)")
+		nc.Email, nc.SMS = nil, nil
 	}
 	publicURL := env("SKYVULT_PUBLIC_URL", os.Getenv("APP_URL"))
 	if publicURL == "" && !dev {
@@ -106,7 +120,11 @@ func run(log *slog.Logger) error {
 		gv = &google.Verifier{ClientID: id}
 	}
 	log.Info("google sign-in", "on", gv != nil)
-	log.Info("notifications", "email", nc.Email != nil, "sms", nc.SMS != nil, "webhook", nc.WebhookSecret != "")
+	emailVia := "off"
+	if nc.Email != nil {
+		emailVia = nc.Email.ProviderName()
+	}
+	log.Info("notifications", "email", emailVia, "sms", nc.SMS != nil, "webhook", nc.WebhookSecret != "")
 
 	admins := map[string]bool{}
 	for _, e := range list("SKYVULT_ADMIN_EMAILS") {
@@ -167,7 +185,7 @@ func run(log *slog.Logger) error {
 }
 
 func backup(dest string) error {
-	if err := loadDotEnv(".env"); err != nil {
+	if err := loadEnvFiles(); err != nil {
 		return err
 	}
 	st, err := store.Open(env("SKYVULT_DB", "skyvult.db"))
@@ -195,10 +213,21 @@ func list(key string) []string {
 	return out
 }
 
+// loadEnvFiles reads .env.local, then .env. A setting already made wins, so the real
+// environment beats .env.local, which beats .env. Settings the server doesn't use are ignored.
+func loadEnvFiles() error {
+	for _, f := range []string{".env.local", ".env"} {
+		if err := loadDotEnv(f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // loadDotEnv sets KEY=VALUE lines from path (if it exists) without overriding the real environment.
 // Values are never logged.
 func loadDotEnv(path string) error {
-	f, err := os.Open(path) // #nosec G304 -- path is the constant ".env"
+	f, err := os.Open(path) // #nosec G304 -- path is the constant ".env" or ".env.local"
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}

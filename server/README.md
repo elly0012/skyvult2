@@ -7,7 +7,7 @@ standings, admin create, badge prizes for the top players once a tournament ends
 (buy, wear), the invite page, team chat (private thread per player, admin inbox and replies) and
 the community chat (links refused, rate limits, reports, admin removal), each with its live feed,
 sticker reactions, the admin tools (overview, players, points, suspend, pause rooms, investor leads)
-and the public investor form, and notifications: email (Emailit) and SMS (BMS Africa), player settings,
+and the public investor form, and notifications: email (Emailit, or Resend) and SMS (BMS Africa), player settings,
 phone check, password-reset links, one-click unsubscribe, the Emailit bounce webhook, admin test /
 announcement / outbox, and Google sign-in (`internal/google` checks Google's ID tokens against its
 published keys; set `GOOGLE_CLIENT_ID` here and `VITE_GOOGLE_CLIENT_ID` in the front end). Every endpoint in `frontend/API.md` is built; unknown paths answer 404.
@@ -40,6 +40,8 @@ again at send time; non-account texts wait out quiet hours (21:00–08:00 GMT). 
 links are sent directly, never queued or logged, and blanked in the outbox. Without provider keys a
 channel is skipped and noted in the outbox (with `SKYVULT_DEV=1`, phone codes are printed to the
 server log instead). With `SKYVULT_DEV=1` and no email provider, password-reset links are printed to the log the same way.
+A dev server ignores the email and SMS keys unless `SKYVULT_DEV_SEND=1`, so test sign-ups never send real
+messages. Settings come from the environment, then `.env.local`, then `.env`.
 
 ## Run it
 

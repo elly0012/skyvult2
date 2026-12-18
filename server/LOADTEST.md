@@ -55,7 +55,9 @@ Start a separate server with a throwaway database and `SKYVULT_TRUST_PROXY=1`. T
 player its own made-up address, or the sign-up limit of 5 per hour per address would stop it. Then:
 
 ```sh
-GOMAXPROCS=2 SKYVULT_ADDR=127.0.0.1:18080 SKYVULT_DB=/tmp/lt.db SKYVULT_TRUST_PROXY=1 SKYVULT_SECRET=x go run ./cmd/skyvult &
+# The empty keys switch email and SMS off, whatever .env / .env.local say.
+GOMAXPROCS=2 SKYVULT_ADDR=127.0.0.1:18080 SKYVULT_DB=/tmp/lt.db SKYVULT_TRUST_PROXY=1 SKYVULT_SECRET=x \
+  EMAILIT_API_KEY= RESEND_API_KEY= BMS_API_KEY= go run ./cmd/skyvult &
 go run ./cmd/loadtest -players 1000 -ramp 60s -duration 3m -pid $(pgrep -f 'skyvult$' | head -1)
 ```
 
