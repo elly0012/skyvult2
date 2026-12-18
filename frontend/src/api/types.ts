@@ -274,6 +274,32 @@ export interface AdminRoom extends Room { paused: boolean }
  * Admin → Insights. Days are GMT (epoch ms of midnight). "Active" on a day means the player had
  * the app open (a visit started that day) or made a pick. Shares are 0–1.
  */
+/** One chart column: totals over 1 minute (last hour) or 15 minutes (last day). */
+export interface MetricPoint {
+  at: number
+  requests: number
+  errors4xx: number // includes the rate-limited ones
+  errors5xx: number
+  limited: number
+  p50Ms: number
+  p95Ms: number
+}
+
+/** Admin → System: the server's health right now and over the last day. */
+export interface SystemHealth {
+  now: number
+  release: string
+  startedAt: number
+  host: { cpus: number; load1: number; load5: number; memTotal: number; memAvailable: number; diskTotal: number; diskFree: number; uptimeSec: number }
+  process: { goroutines: number; heapBytes: number; sysBytes: number }
+  database: { bytes: number; walBytes: number }
+  backups: { count: number; latest?: string; at?: number; size?: number }
+  live: { sockets: number; online: number }
+  lastHour: MetricPoint[]
+  lastDay: MetricPoint[]
+  thresholds: { diskUsedPct: number; memoryAvailablePct: number; errors5xxIn5Min: number; p95Ms: number; backupHours: number }
+}
+
 export interface AdminInsights {
   generatedAt: number
   active: { today: number; week: number; month: number; /** average daily active ÷ monthly active */ stickiness: number }
@@ -469,6 +495,7 @@ export interface GameApi {
   listPlayers(query: string): Promise<AdminPlayer[]>
   getPlayerActivity(userId: string): Promise<PlayerActivity>
   getInsights(): Promise<AdminInsights>
+  getSystem(): Promise<SystemHealth>
   adjustPoints(userId: string, amount: number, reason: string): Promise<void>
   setPlayerStatus(userId: string, status: AdminPlayer['status']): Promise<void>
   listAdminRooms(): Promise<AdminRoom[]>

@@ -48,6 +48,19 @@ func (p *presence) connect(userID string, now time.Time) {
 	v.dirty = true
 }
 
+// online is how many players have a live connection right now.
+func (p *presence) online() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	n := 0
+	for _, v := range p.open {
+		if v.conns > 0 {
+			n++
+		}
+	}
+	return n
+}
+
 func (p *presence) disconnect(userID string, now time.Time) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

@@ -142,7 +142,7 @@ function Progress({ p }: { p: ProgressInsights }) {
   )
 }
 
-function Section({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
+export function Section({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
   return (
     <section className="glass panel ins__section">
       <h3>{title}</h3>
@@ -152,7 +152,7 @@ function Section({ title, sub, children }: { title: string; sub?: string; childr
   )
 }
 
-function Tiles({ tiles }: { tiles: [string, string, string?][] }) {
+export function Tiles({ tiles }: { tiles: [string, string, string?][] }) {
   return (
     <div className="ins__tiles">
       {tiles.map(([label, value, hint]) => (
@@ -170,7 +170,7 @@ function Tiles({ tiles }: { tiles: [string, string, string?][] }) {
 
 type Item = { key: string; label: string; value: number; parts?: number[]; readout: string }
 
-function Bars({ label, items, series, labelEvery = 5, height = 120, defaultReadout }: {
+export function Bars({ label, items, series, labelEvery = 5, height = 120, defaultReadout }: {
   label: string; items: Item[]; series?: { name: string; cls: string }[]; labelEvery?: number; height?: number; defaultReadout?: string
 }) {
   const [hover, setHover] = useState<number | null>(null)

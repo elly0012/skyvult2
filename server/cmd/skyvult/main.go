@@ -150,6 +150,7 @@ func run(log *slog.Logger) error {
 		Google:         gv,
 		LeaderboardTTL: 10 * time.Second,
 		Alerts:         tg,
+		DBPath:         dbPath,
 	}, st, eng, log)
 
 	engineDone := make(chan struct{})
@@ -157,6 +158,7 @@ func run(log *slog.Logger) error {
 	go srv.RunAwards(ctx)
 	go srv.RunLeagues(ctx)
 	go srv.RunAlerts(ctx)
+	go srv.RunWatchdog(ctx)
 	visitsDone := make(chan struct{})
 	go func() { srv.RunVisits(ctx); close(visitsDone) }()
 	go srv.RunNotifications(ctx)
@@ -176,7 +178,7 @@ func run(log *slog.Logger) error {
 		}
 	}()
 
-	hs := &http.Server{Addr: addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	hs := &http.Server{Addr: addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 32 << 10}
 	errc := make(chan error, 1)
 	go func() { errc <- hs.ListenAndServe() }()
 	log.Info("skyvult server listening", "addr", addr, "db", dbPath, "dev", dev)

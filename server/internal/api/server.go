@@ -39,6 +39,8 @@ type Config struct {
 	TrustProxy bool
 	// Alerts sends team alerts to Telegram; nil turns them off.
 	Alerts *notify.TelegramConfig
+	// DBPath is the SQLite file, for the System dashboard (size, disk, backups next to it).
+	DBPath string
 }
 
 type Server struct {
@@ -52,6 +54,8 @@ type Server struct {
 	log      *slog.Logger
 	users    *userHub
 	limits   *limiter
+	gate     *gate
+	metrics  *metrics
 	now      func() time.Time
 
 	chat      chatFeed
@@ -60,7 +64,7 @@ type Server struct {
 }
 
 func New(cfg Config, st *store.Store, eng *game.Engine, log *slog.Logger) *Server {
-	s := &Server{cfg: cfg, boards: boardCache{ttl: cfg.LeaderboardTTL}, store: st, engine: eng, log: log, users: newUserHub(), visits: newPresence(), alerts: newAlerts(cfg.Alerts), limits: newLimiter(), now: time.Now,
+	s := &Server{cfg: cfg, boards: boardCache{ttl: cfg.LeaderboardTTL}, store: st, engine: eng, log: log, users: newUserHub(), visits: newPresence(), alerts: newAlerts(cfg.Alerts), limits: newLimiter(), gate: newGate(20, 400, 100, 60), metrics: newMetrics(time.Now()), now: time.Now,
 		chat: chatFeed{newFeed()}, community: communityFeed{newFeed()}}
 	eng.UsersChanged = s.pushUsers
 	eng.InviteRewarded = s.inviteRewarded
@@ -126,6 +130,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/admin/players", s.admin(s.adminPlayers))
 	mux.HandleFunc("GET /api/admin/players/{id}/activity", s.admin(s.adminPlayerActivity))
 	mux.HandleFunc("GET /api/admin/insights", s.admin(s.adminInsights))
+	mux.HandleFunc("GET /api/admin/system", s.admin(s.adminSystem))
 	mux.HandleFunc("POST /api/admin/players/{id}/points", s.admin(s.adminAdjustPoints))
 	mux.HandleFunc("POST /api/admin/players/{id}/status", s.admin(s.adminSetStatus))
 	mux.HandleFunc("GET /api/admin/rooms", s.admin(s.adminRooms))
@@ -166,7 +171,7 @@ func (s *Server) Handler() http.Handler {
 	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "Cross-site request refused")
 	}))
-	return s.recoverer(s.logRequests(cop.Handler(limitBody(mux))))
+	return s.recoverer(s.logRequests(s.gateRequests(cop.Handler(limitBody(mux)))))
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────
@@ -225,6 +230,9 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		next.ServeHTTP(sw, r)
 		if strings.HasPrefix(r.URL.Path, "/ws/") {
 			return // long-lived; logged by the socket handlers
+		}
+		if s.metrics != nil {
+			s.metrics.record(start, sw.status, time.Since(start))
 		}
 		s.log.Info("http", "method", r.Method, "path", r.URL.Path, "status", sw.status, "ms", time.Since(start).Milliseconds())
 	})

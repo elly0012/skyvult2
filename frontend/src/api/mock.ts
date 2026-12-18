@@ -1,7 +1,7 @@
 // In-browser stand-in for the backend: auth, rounds, wallet, shop, referral, leaderboard,
 // tournaments, team chat and admin. Same GameApi contract as the HTTP client.
 // Mock only: passwords are checked for length and never stored; anyone can sign in.
-import type { RoundLogEntry, Missions, League,
+import type { RoundLogEntry, Missions, League, SystemHealth,
   AdminInsights, AdminPlayer, ChatMessage, CommunityEvent, CommunityMessage, GameApi, HistoryEntry, InvestorLead, LeaderboardEntry, LedgerEntry, NewTournament,
   Pick, PlayerActivity, Room, RoomReaction, RoundState, ShopItem, Tick, Tournament, User,
 } from './types'
@@ -890,6 +890,28 @@ export const mockApi: GameApi = {
   },
 
   // Demo figures, made up but steady (seeded), so the Insights page has something to show.
+  async getSystem(): Promise<SystemHealth> {
+    admin()
+    // Demo numbers for the dashboard (the mock has no server); a calm day with an evening peak.
+    const now = Date.now()
+    const col = (at: number, scale: number, i: number) => {
+      const requests = Math.round(scale * (40 + 30 * Math.sin(i / 7) + (i % 5) * 3))
+      return { at, requests, errors4xx: Math.round(requests * 0.02), errors5xx: i % 37 === 0 ? 1 : 0, limited: i % 23 === 0 ? 2 : 0, p50Ms: 5, p95Ms: i % 11 === 0 ? 100 : 25 }
+    }
+    const minute = Math.floor(now / 60_000) * 60_000
+    return delay({
+      now, release: 'demo', startedAt: now - 3 * DAY,
+      host: { cpus: 2, load1: 0.12, load5: 0.09, memTotal: 3.7 * 2 ** 30, memAvailable: 3.1 * 2 ** 30, diskTotal: 38 * 2 ** 30, diskFree: 34 * 2 ** 30, uptimeSec: 3 * 86_400 },
+      process: { goroutines: 42, heapBytes: 18 * 2 ** 20, sysBytes: 31 * 2 ** 20 },
+      database: { bytes: 4.2 * 2 ** 20, walBytes: 0.6 * 2 ** 20 },
+      backups: { count: 3, latest: 'skyvult-demo.db.gz', at: now - 7 * 3_600_000, size: 1.1 * 2 ** 20 },
+      live: { sockets: 14, online: 6 },
+      lastHour: Array.from({ length: 60 }, (_, i) => col(minute - (59 - i) * 60_000, 1, i)),
+      lastDay: Array.from({ length: 96 }, (_, i) => col(minute - (95 - i) * 900_000, 15, i)),
+      thresholds: { diskUsedPct: 85, memoryAvailablePct: 10, errors5xxIn5Min: 10, p95Ms: 1000, backupHours: 36 },
+    })
+  },
+
   async getInsights() {
     admin()
     const today = Math.floor(Date.now() / DAY) * DAY

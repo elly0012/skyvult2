@@ -13,6 +13,12 @@
 .ins--returning { background: #338ced; }
 .ins--new { background: #e76624; }
 .ins--one { background: var(--accent); }
+.ins--bad { background: #f0605a; }
+
+/* Admin → System */
+.sys__status { display: flex; align-items: center; gap: 12px; color: var(--accent); }
+.sys__status > div { flex: 1; color: var(--text); }
+.sys__status--warn { color: #f5b544; border-color: rgba(245, 181, 68, 0.5); }
 .ins--up { background: var(--up); color: #10132a; }
 .ins--down { background: var(--down); color: #10132a; }
 .ins--pass { background: var(--faint); color: var(--text); }

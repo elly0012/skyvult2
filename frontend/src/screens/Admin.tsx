@@ -8,10 +8,12 @@ import { fmt, navigate, timeAgo, useAsync } from '../hooks'
 import { AdminInbox } from './Chat'
 import { AdminNotifications } from '../notifications/AdminNotifications'
 import { Insights, PlayerSheet } from './AdminInsights'
+import { SystemDashboard } from './AdminSystem'
 
 const sections = [
   { id: 'overview', label: 'Overview' },
   { id: 'insights', label: 'Insights' },
+  { id: 'system', label: 'System' },
   { id: 'players', label: 'Players' },
   { id: 'rooms', label: 'Rooms' },
   { id: 'tournaments', label: 'Tournaments' },
@@ -41,6 +43,7 @@ export function Admin({ me, section = 'overview' }: { me: User; section?: string
       </nav>
       {current === 'overview' && <Overview />}
       {current === 'insights' && <Insights />}
+      {current === 'system' && <SystemDashboard />}
       {current === 'players' && <Players />}
       {current === 'rooms' && <AdminRooms />}
       {current === 'tournaments' && <NewTournament />}
