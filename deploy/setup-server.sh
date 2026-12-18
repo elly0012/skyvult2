@@ -19,6 +19,31 @@ ufw allow 443/tcp
 ufw allow 443/udp   # HTTP/3
 ufw --force enable
 
+echo "== SSH: keys only, and ban addresses that keep failing"
+# 10- sorts before the image's 50-cloud-init.conf, and sshd keeps the first value it reads.
+cat > /etc/ssh/sshd_config.d/10-skyvult.conf <<'SSHD'
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+MaxAuthTries 3
+LoginGraceTime 20
+X11Forwarding no
+SSHD
+sshd -t
+systemctl reload ssh
+apt-get install -yq fail2ban
+cat > /etc/fail2ban/jail.d/skyvult.local <<'JAIL'
+[sshd]
+enabled  = true
+backend  = systemd
+maxretry = 5
+findtime = 10m
+bantime  = 1h
+bantime.increment = true
+JAIL
+systemctl enable --now fail2ban
+systemctl restart fail2ban
+
 echo "== Caddy (HTTPS + web server), from Caddy's official package repository"
 if ! command -v caddy >/dev/null; then
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
