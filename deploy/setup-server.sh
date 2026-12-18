@@ -70,6 +70,8 @@ install -d -m 0755 /var/log/caddy
 chown caddy:caddy /var/log/caddy
 install -m 0644 "$here/Caddyfile" /etc/caddy/Caddyfile
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+# validate runs as root and may create the log file as root: hand it back to Caddy.
+chown -R caddy:caddy /var/log/caddy
 systemctl daemon-reload
 systemctl enable skyvult.service skyvult-backup.timer
 systemctl start skyvult-backup.timer
