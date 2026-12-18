@@ -1,0 +1,92 @@
+# Outside uptime check for https://skyvult.com, every 5 minutes (GitHub may run it a few minutes late).
+# Sends a Telegram message when the site stops answering, every hour while it stays down, and when it
+# is back; also warns when the HTTPS certificate has under 14 days left (Caddy normally renews at 30).
+# Secrets: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (the same bot the server uses for its own alerts).
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Load the last result
+        uses: actions/cache/restore@v4
+        with:
+          path: .uptime
+          key: uptime-${{ github.run_id }}
+          restore-keys: uptime-
+
+      - name: Check the site
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          URL: https://skyvult.com
+        run: |
+          set -u
+          mkdir -p .uptime
+          prev=$(cat .uptime/state 2>/dev/null || echo up)
+          since=$(cat .uptime/since 2>/dev/null || date +%s)
+          last_alert=$(cat .uptime/alerted 2>/dev/null || echo 0)
+          now=$(date +%s)
+
+          send() {
+            [ -n "$TOKEN" ] || { echo "no Telegram secret; would send: $1"; return; }
+            curl -s -o /dev/null -w "telegram %{http_code}\n" --max-time 20 \
+              --data-urlencode "chat_id=$CHAT" --data-urlencode "text=$1" \
+              "https://api.telegram.org/bot$TOKEN/sendMessage"
+          }
+
+          # Down only after three failed tries 20 s apart, so one dropped packet doesn't page anyone.
+          state=down; detail=""
+          for try in 1 2 3; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$URL/api/health" || echo 000)
+            page=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$URL/" || echo 000)
+            if [ "$code" = 200 ] && [ "$page" = 200 ]; then state=up; break; fi
+            detail="health $code, page $page"
+            [ $try -lt 3 ] && sleep 20
+          done
+          echo "state=$state prev=$prev $detail"
+
+          if [ "$state" = down ]; then
+            if [ "$prev" = up ]; then
+              send "🔴 skyvult.com is DOWN ($detail). Checked from GitHub 3 times over 40 s."
+              echo "$now" > .uptime/since; echo "$now" > .uptime/alerted
+            elif [ $((now - last_alert)) -ge 3600 ]; then
+              send "🔴 skyvult.com still down for $(( (now - since) / 60 )) min ($detail)."
+              echo "$now" > .uptime/alerted
+            fi
+          elif [ "$prev" = down ]; then
+            send "🟢 skyvult.com is back up after about $(( (now - since) / 60 )) min."
+          fi
+          echo "$state" > .uptime/state
+
+          # Certificate: warn once a day when under 14 days left.
+          end=$(echo | openssl s_client -connect skyvult.com:443 -servername skyvult.com 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+          if [ -n "$end" ]; then
+            days=$(( ($(date -d "$end" +%s) - now) / 86400 ))
+            warned=$(cat .uptime/certwarn 2>/dev/null || echo 0)
+            echo "certificate: $days days left"
+            if [ "$days" -lt 14 ] && [ $((now - warned)) -ge 86400 ]; then
+              send "🔐 skyvult.com HTTPS certificate expires in $days days. Caddy should have renewed it: check journalctl -u caddy."
+              echo "$now" > .uptime/certwarn
+            fi
+          fi
+
+      - name: Save the result
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .uptime
+          key: uptime-${{ github.run_id }}
