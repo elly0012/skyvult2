@@ -1,12 +1,13 @@
 // In-browser stand-in for the backend: auth, rounds, wallet, shop, referral, leaderboard,
 // tournaments, team chat and admin. Same GameApi contract as the HTTP client.
 // Mock only: passwords are checked for length and never stored; anyone can sign in.
-import type { RoundLogEntry, Missions,
+import type { RoundLogEntry, Missions, League,
   AdminInsights, AdminPlayer, ChatMessage, CommunityEvent, CommunityMessage, GameApi, HistoryEntry, InvestorLead, LeaderboardEntry, LedgerEntry, NewTournament,
   Pick, PlayerActivity, Room, RoomReaction, RoundState, ShopItem, Tick, Tournament, User,
 } from './types'
 import { isStickerId } from '../stickers/catalog'
 import { FULL_SET_BADGE, MISSION_XP, MISSIONS_BADGE, MISSIONS_BADGE_DAYS, missionDay, missionsFor, towardFar, type CallInfo } from '../game/missions'
+import { LEAGUE_MIN_CALLS, LEAGUE_SIZE, LEAGUE_TIERS, leagueWeek, leagueWeekStart, rankLeague } from '../game/league'
 import { STREAK_BADGES, XP_DAILY_CAP, XP_PER_CALL, XP_PER_WIN, xpState } from '../game/xp'
 import type { NotificationPrefs, NotifyChannel, NotifyTopic, OutboxItem } from './types'
 import { renderEmail, renderSms, TEMPLATES, type TemplateData, type TemplateId } from '../notifications/templates'
@@ -554,6 +555,30 @@ export const mockApi: GameApi = {
   getMe: () => delay(clone(me())),
   listRooms: () => delay(clone(rooms.filter(r => !saved.paused.includes(r.id)))),
   getHistory: () => delay(saved.user ? clone(saved.history) : []),
+  /** Demo: you and 29 fictional players at Bronze; their calls grow through the week. Nothing closes. */
+  async getLeague(): Promise<League> {
+    const u = me()
+    const now = Date.now()
+    const week = leagueWeek(now)
+    const start = leagueWeekStart(week)
+    const mine = saved.history.filter(h => h.at >= start && h.pick !== 'pass' && h.outcome !== 'flat')
+    const tier = 0
+    const sofar = Math.min(1, (now - start) / (7 * 86_400_000))
+    const names = [...botNames, ...botNames.map(n => `${n} ${n[0]}.`)].slice(0, LEAGUE_SIZE - 1)
+    const bots = names.map((name, i) => {
+      const calls = Math.round((8 + seeded(name, `lc${week}`) * 120) * sofar)
+      const skill = 0.44 + seeded(name, `ls${week}`) * 0.2
+      return { userId: `bot-${i}`, name, avatar: '', calls, right: Math.round(calls * skill), joined: start + i, isMe: false }
+    }).filter(b => b.calls > 0)
+    const joined = mine.length > 0
+    const group = joined
+      ? [...bots, { userId: u.id, name: u.name, avatar: u.avatar, calls: mine.length, right: mine.filter(h => h.pick === h.outcome).length, joined: mine[mine.length - 1].at, isMe: true }]
+      : []
+    return delay({
+      endsAt: leagueWeekStart(week + 1), tier: LEAGUE_TIERS[tier], tierIndex: tier, tiers: [...LEAGUE_TIERS],
+      joined, minCalls: LEAGUE_MIN_CALLS, size: LEAGUE_SIZE, rows: rankLeague(group, tier).map(({ joined: _, ...r }) => r), last: null,
+    })
+  },
   async getMissions(): Promise<Missions> {
     me()
     const day = missionDay(Date.now())

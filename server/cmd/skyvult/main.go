@@ -155,6 +155,7 @@ func run(log *slog.Logger) error {
 	engineDone := make(chan struct{})
 	go func() { eng.Run(ctx); close(engineDone) }()
 	go srv.RunAwards(ctx)
+	go srv.RunLeagues(ctx)
 	go srv.RunAlerts(ctx)
 	visitsDone := make(chan struct{})
 	go func() { srv.RunVisits(ctx); close(visitsDone) }()

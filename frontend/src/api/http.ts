@@ -1,5 +1,5 @@
 // Real backend client. Endpoints are described in ../../API.md.
-import type { RoundLogEntry, Missions,
+import type { RoundLogEntry, Missions, League,
   AdminInsights, AdminOverview, AdminPlayer, AdminRoom, CommunityEvent, CommunityMessage, RoomReaction, ChatMessage, ChatThread, GameApi, HistoryEntry, InvestorLead, LeaderboardEntry,
   PlayerActivity, Referral, Room, RoundState, ShopItem, Tournament, User, Wallet,
 } from './types'
@@ -64,6 +64,7 @@ export function createHttpApi(baseUrl: string): GameApi {
     listRooms: () => req<Room[]>('/rooms'),
     getHistory: () => req<HistoryEntry[]>('/history'),
     getMissions: () => req<Missions>('/missions'),
+    getLeague: () => req<League>('/league'),
     getRoundLog: (roomId, limit = 10) => req<RoundLogEntry[]>(`/rooms/${encodeURIComponent(roomId)}/rounds?limit=${limit}`),
     predict: (roomId, roundId, pick) => post<void>(`/rooms/${roomId}/rounds/${roundId}/prediction`, { pick }),
     subscribeRoom: (roomId, onState) => live<RoundState>(`/rooms/${roomId}`, onState),

@@ -142,7 +142,7 @@ var seedRooms = []Room{
 }
 
 func (s *Store) migrate(ctx context.Context) error {
-	for _, part := range []string{schema, competeSchema, shopSchema, chatSchema, adminSchema, notifySchema, scoresSchema, insightsSchema, missionsSchema} {
+	for _, part := range []string{schema, competeSchema, shopSchema, chatSchema, adminSchema, notifySchema, scoresSchema, insightsSchema, missionsSchema, leaguesSchema} {
 		if _, err := s.DB.ExecContext(ctx, part); err != nil {
 			return err
 		}
@@ -151,7 +151,7 @@ func (s *Store) migrate(ctx context.Context) error {
 	if err := s.addColumn(ctx, "users", "google_sub", "TEXT"); err != nil {
 		return err
 	}
-	for _, c := range []string{"xp", "xp_day", "xp_today", "streak", "best_streak"} {
+	for _, c := range []string{"xp", "xp_day", "xp_today", "streak", "best_streak", "league_tier"} {
 		if err := s.addColumn(ctx, "users", c, "INTEGER NOT NULL DEFAULT 0"); err != nil {
 			return err
 		}

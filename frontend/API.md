@@ -268,3 +268,21 @@ mirrored for the demo in `frontend/src/game/missions.ts`.
 - Badges: "Daily set" the first day all three are done; "Mission regular" after 10 such days,
   any 10, not in a row. Nothing is lost by skipping a day: there's no mission streak.
 - Progress moves when a round settles; the app refetches after each settled round.
+
+## Weekly leagues
+
+`GET /api/league` (signed in) → `{ endsAt, tier, tierIndex, tiers, joined, minCalls, size, rows, last }`.
+Rules: `server/internal/store/leagues.go`, mirrored for the demo in `frontend/src/game/league.ts`.
+
+- Weeks run Monday 00:00 GMT to Monday 00:00 GMT. Tiers: Bronze, Silver, Gold, Sky. Everyone starts in Bronze.
+- A player joins this week's league with their first up/down call that settles (flat rounds don't count),
+  in the newest group at their tier with room (up to 30). Only people playing that week are in a group.
+- `rows` are ranked by score = (right + 10) ÷ (calls + 20), shown as 0–100: the win rate pulled toward 50
+  until there are enough calls to trust it. Calling a lot doesn't win by itself. Ties: more calls, then earlier join.
+- `zone` says where each player would go if the week ended now. In a group of n, the top ⌊(n+5)/6⌋
+  (5 of 30) move up, if they made at least 20 calls; the bottom ⌊n/6⌋ (5 of 30) move down.
+  Bronze can't move down and Sky can't move up.
+- The server closes each week a minute after it ends (and any weeks missed while it was down).
+  Badges: "Silver league" / "Gold league" / "Sky league" when first moving up to it, and
+  "League winner · <tier>" for first place in a group of 2 or more with at least 20 calls. Badges only, never points.
+- Not playing a week changes nothing: no penalty for a break. `last` is how the previous week went, if you played it.

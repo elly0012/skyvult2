@@ -150,6 +150,32 @@ export interface LeaderboardEntry {
   country?: string
 }
 
+/** One player in your weekly league group. */
+export interface LeagueRow {
+  rank: number
+  userId: string
+  name: string
+  avatar: string
+  calls: number          // up/down calls this week (flat rounds don't count)
+  right: number
+  score: number          // 0–100: the win rate pulled toward 50 until there are enough calls
+  zone: 'up' | 'stay' | 'down' // where they'd go if the week ended now
+  isMe: boolean
+}
+
+export interface League {
+  endsAt: number         // epoch ms, Monday 00:00 GMT
+  tier: string           // Bronze | Silver | Gold | Sky
+  tierIndex: number
+  tiers: string[]
+  joined: boolean        // joined with your first call this week
+  minCalls: number       // calls needed to move up
+  size: number           // most players in a group
+  rows: LeagueRow[]
+  /** How last week went, if you played it. */
+  last: { tier: string; rank: number; size: number; move: 'up' | 'stay' | 'down' } | null
+}
+
 export interface Tournament {
   id: string
   name: string
@@ -369,6 +395,7 @@ export interface GameApi {
   listRooms(): Promise<Room[]>
   getHistory(): Promise<HistoryEntry[]>
   getMissions(): Promise<Missions>
+  getLeague(): Promise<League>
   /** The room's last `limit` settled rounds, newest first (max 50). */
   getRoundLog(roomId: string, limit?: number): Promise<RoundLogEntry[]>
   predict(roomId: string, roundId: string, pick: Pick): Promise<void>

@@ -403,6 +403,9 @@ func (e *Engine) write(ctx context.Context, o outcome) (changed []string, reward
 			if err != nil {
 				return err
 			}
+			if err := store.LeagueCall(ctx, tx, uid, result, now); err != nil {
+				return err
+			}
 			other := map[string]string{"up": "down", "down": "up"}[p.choice]
 			if _, err := store.ProgressMissions(ctx, tx, uid, store.CallInfo{Choice: p.choice, Result: result,
 				Minority: side[p.choice] < side[other], TowardFar: p.towardFar, Streak: call.Streak}, now); err != nil {
