@@ -195,7 +195,10 @@ export function Auth({ initial = 'signin', referral, resetToken, onSignedIn }: {
 
       <footer className="auth__foot">
         <span>Fictional charts · Virtual points only · No cash value, nothing to buy</span>
-        <button className="link" onClick={() => navigate('investors')}>For investors →</button>
+        <span className="auth__links">
+          <a className="link" href="#/privacy">Privacy</a>
+          <button className="link" onClick={() => navigate('investors')}>For investors →</button>
+        </span>
       </footer>
     </div>
   )

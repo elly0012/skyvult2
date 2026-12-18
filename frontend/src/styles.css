@@ -918,3 +918,11 @@ html.is-auth, html.is-auth body { background: #10132a; }
 .league__arrow--down { color: var(--down); }
 .league__rules { margin: 0; }
 .league__me b { color: var(--accent); }
+
+/* Privacy policy (public page) */
+.legal__body { max-width: 760px; width: 100%; margin: 0 auto; padding: 28px 28px 32px; line-height: 1.6; }
+.legal__body h1 { margin: 0 0 4px; }
+.legal__body h2 { margin: 28px 0 8px; font-size: 1.15rem; }
+.legal__body ul { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.legal__body a { color: var(--accent); }
+.auth__links { display: inline-flex; gap: 18px; align-items: center; }

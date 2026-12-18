@@ -28,6 +28,7 @@ const screens = {
   History: () => import('./screens/History'),
   Investors: () => import('./screens/Investors'),
   Invite: () => import('./screens/Invite'),
+  Privacy: () => import('./screens/Privacy'),
   Profile: () => import('./screens/Profile'),
   SoundLab: () => import('./screens/SoundLab'),
   StickerLab: () => import('./screens/StickerLab'),
@@ -38,6 +39,7 @@ const Admin = lazy(() => screens.Admin().then(m => ({ default: m.Admin })))
 const Chat = lazy(() => screens.Chat().then(m => ({ default: m.Chat })))
 const History = lazy(() => screens.History().then(m => ({ default: m.History })))
 const Investors = lazy(() => screens.Investors().then(m => ({ default: m.Investors })))
+const Privacy = lazy(() => screens.Privacy().then(m => ({ default: m.Privacy })))
 const Invite = lazy(() => screens.Invite().then(m => ({ default: m.Invite })))
 const Profile = lazy(() => screens.Profile().then(m => ({ default: m.Profile })))
 const SoundLab = lazy(() => screens.SoundLab().then(m => ({ default: m.SoundLab })))
@@ -85,6 +87,7 @@ export function App() {
   const { parts, query } = useHashRoute()
 
   // Public pages first: they work signed in or out.
+  if (parts[0] === 'privacy') return <Suspense fallback={<div className="boot"><SkyvultLogo height={36} /></div>}><Privacy signedIn={!!me} /></Suspense>
   if (parts[0] === 'investors') return <Suspense fallback={<div className="boot"><SkyvultLogo height={36} /></div>}><Investors signedIn={!!me} /></Suspense>
   if (me === undefined) return <div className="boot"><SkyvultLogo height={36} /></div>
   // The link from the reset email works signed in or out; saving the new password ends every session.
