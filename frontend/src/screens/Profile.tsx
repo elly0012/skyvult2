@@ -5,6 +5,7 @@ import { api, usingMock, type User } from '../api'
 import { fmt, navigate, useAsync } from '../hooks'
 import { History } from './History'
 import { BadgeSticker } from '../stickers/Badges'
+import { LevelCard } from '../components/Level'
 import { SoundSettings } from '../sound/SoundSettings'
 import { NotificationSettings } from '../notifications/NotificationSettings'
 
@@ -65,6 +66,8 @@ export function Profile({ me, onHistory, onSignOut }: { me: User; onHistory: () 
         </div>
         <img src="/sorofam/art/points-treasure.webp" srcSet={artSrcSet('/sorofam/art/points-treasure.webp')} sizes="96px" width={96} height={96} alt="" className="profile__art" />
       </section>
+
+      <LevelCard xp={me.xp} />
 
       <div className="grid">
         <Stat label="Rounds played" value={String(played.length)} />

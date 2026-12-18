@@ -167,6 +167,19 @@ func TestRoundLifecycle(t *testing.T) {
 	if len(u.Badges) != 1 || u.Badges[0] != "First pick" {
 		t.Fatalf("badges: %v", u.Badges)
 	}
+	// XP: 10 for the call, 15 if right; passing earns none.
+	bu, _ := st.UserByID(ctx, bob.ID)
+	cu, _ := st.UserByID(ctx, carol.ID)
+	wantA, wantB := int64(10), int64(10)
+	switch done.Result.Outcome {
+	case "up":
+		wantA = 15
+	case "down":
+		wantB = 15
+	}
+	if u.XP != wantA || bu.XP != wantB || cu.XP != 0 {
+		t.Fatalf("xp: alice %d bob %d carol %d (%s)", u.XP, bu.XP, cu.XP, done.Result.Outcome)
+	}
 
 	// After the result is shown, the next round starts.
 	e.Step(ctx, start.Add(OpenFor+LockedFor+ShowFor))

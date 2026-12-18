@@ -6,6 +6,7 @@ import type { RoundLogEntry,
   Pick, PlayerActivity, Room, RoomReaction, RoundState, ShopItem, Tick, Tournament, User,
 } from './types'
 import { isStickerId } from '../stickers/catalog'
+import { STREAK_BADGES, XP_DAILY_CAP, XP_PER_CALL, XP_PER_WIN, xpState } from '../game/xp'
 import type { NotificationPrefs, NotifyChannel, NotifyTopic, OutboxItem } from './types'
 import { renderEmail, renderSms, TEMPLATES, type TemplateData, type TemplateId } from '../notifications/templates'
 
@@ -61,6 +62,8 @@ type Saved = {
   notify: Omit<NotificationPrefs, 'email'>
   outbox: OutboxItem[]
   phoneCheck: { code: string; expires: number; tries: number; lastSent: number; day: string; sentToday: number } | null
+  xpDay: number
+  xpToday: number
 }
 
 const fresh = (): Saved => ({
@@ -86,6 +89,8 @@ const fresh = (): Saved => ({
   notify: defaultNotify(),
   outbox: [],
   phoneCheck: null,
+  xpDay: 0,
+  xpToday: 0,
 })
 
 /** Email on for things players asked for; SMS and news are opt-in. */
@@ -95,6 +100,8 @@ function defaultNotify(): Saved['notify'] {
 }
 
 const saved: Saved = { ...fresh(), ...load() }
+// Demo accounts saved before XP existed start at level 1.
+if (saved.user && !saved.user.xp) saved.user.xp = xpState(0, 0, 0)
 const threadNames: Record<string, string> = { 't-mika': 'Mika', 't-juno': 'Juno' }
 
 function load(): Partial<Saved> | null {
@@ -267,7 +274,11 @@ function settle(sim: Sim, now: number) {
       outcome, openValue: open, closeValue: close, delta: myDelta,
     })
     saved.history = saved.history.slice(0, 500)
-    if (s.myPick !== 'pass' && !saved.user!.badges.includes('First pick')) saved.user!.badges.push('First pick')
+    if (s.myPick !== 'pass') {
+      const u = saved.user!
+      if (!u.badges.includes('First pick')) u.badges.push('First pick')
+      recordCall(u, outcome === 'flat' ? 0 : s.myPick === outcome ? 1 : -1, now)
+    }
     save()
     emitMe()
   }
@@ -281,6 +292,18 @@ function settle(sim: Sim, now: number) {
   })
   sim.log.length = Math.min(sim.log.length, 50)
   if (Math.random() < 0.6) setTimeout(() => botReact(sim, outcome === 'flat' ? ['owl-wow', 'refund'] : ['correct', 'frog-laugh', 'owl-wow', 'champion', 'miss']), 900)
+}
+
+/** Same rules as the server (store/xp.go): XP per call, a bonus when right, a daily cap; streak badges. */
+function recordCall(u: User, result: number, now: number) {
+  const day = Math.floor(now / 86_400_000)
+  if (saved.xpDay !== day) { saved.xpDay = day; saved.xpToday = 0 }
+  const gain = Math.max(0, Math.min(XP_PER_CALL + (result > 0 ? XP_PER_WIN : 0), XP_DAILY_CAP - saved.xpToday))
+  saved.xpToday += gain
+  const streak = result > 0 ? u.xp.streak + 1 : result < 0 ? 0 : u.xp.streak
+  u.xp = xpState(u.xp.total + gain, streak, Math.max(u.xp.bestStreak, streak))
+  const badge = STREAK_BADGES.find(b => b.n === streak)
+  if (badge && !u.badges.includes(badge.title)) u.badges.push(badge.title)
 }
 
 function tick() {
@@ -430,7 +453,7 @@ export const mockApi: GameApi = {
     Object.assign(saved, fresh(), keep)
     saved.user = {
       id: uid('u'), name, email, points: 0, role: 'player', badges: ['Early bird'],
-      avatar: 'avatars-cat', referralCode: codeFor(name),
+      avatar: 'avatars-cat', referralCode: codeFor(name), xp: xpState(0, 0, 0),
     }
     saved.signedIn = true
     credit(RULES.startingPoints, 'signup', 'Welcome points')

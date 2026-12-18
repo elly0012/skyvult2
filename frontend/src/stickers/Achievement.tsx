@@ -48,3 +48,33 @@ export const AchievementToast = memo(function AchievementToast({ badges }: { bad
     </div>
   )
 })
+
+/** Celebrates reaching a new level, the moment the server's update shows it (never on app open). */
+export const LevelUpToast = memo(function LevelUpToast({ level }: { level: number }) {
+  const prev = useRef(level)
+  const [show, setShow] = useState<number | null>(null)
+  useEffect(() => {
+    if (level > prev.current && !stickers.hasSeen(`level:${level}`)) {
+      stickers.markSeen(`level:${level}`)
+      setShow(level)
+      sound.play('achievement')
+    }
+    prev.current = level
+  }, [level])
+  useEffect(() => {
+    if (show == null) return
+    const t = setTimeout(() => setShow(null), 3600)
+    return () => clearTimeout(t)
+  }, [show])
+  if (show == null) return null
+  return (
+    <div className="achievement glass" role="status" key={`level-${show}`}>
+      <span className="achievement__art"><AnimatedSticker id="spark-spin" size={56} mode="once" /></span>
+      <span className="achievement__text">
+        <span className="muted small">Level up</span>
+        <b>Level {show}</b>
+      </span>
+      <span className="level-pip level-pip--big">{show}</span>
+    </div>
+  )
+})

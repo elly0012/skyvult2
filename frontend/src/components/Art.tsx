@@ -46,6 +46,9 @@ const badgeArt: [RegExp, SoroFamAsset][] = [
   [/early|first/i, 'badges-first-pick'],
   [/feedback/i, 'badges-great-feedback'],
   [/host/i, 'badges-room-host'],
+  [/^10 in a row/i, 'badges-gold'],
+  [/^7 in a row/i, 'badges-silver'],
+  [/^5 in a row/i, 'badges-bronze'],
 ]
 
 /** Artwork for a badge or prize title; falls back to Trailblazer. */

@@ -28,11 +28,14 @@ type User struct {
 	DailyAvailableAt int64
 	CreatedAt        int64
 	GoogleSub        string // "" unless the player signs in with Google
+	XP               int64
+	Streak           int // right calls in a row now
+	BestStreak       int
 }
 
 const userCols = `id, name, email, pass_hash, points, role, badges, avatar, referral_code,
   COALESCE(referred_by, ''), referral_rewarded, status, COALESCE(country, ''), daily_available_at, created_at,
-  COALESCE(google_sub, '')`
+  COALESCE(google_sub, ''), xp, streak, best_streak`
 
 type scanner interface{ Scan(...any) error }
 
@@ -40,7 +43,8 @@ func scanUser(row scanner) (*User, error) {
 	var u User
 	var badges string
 	err := row.Scan(&u.ID, &u.Name, &u.Email, &u.PassHash, &u.Points, &u.Role, &badges, &u.Avatar,
-		&u.ReferralCode, &u.ReferredBy, &u.ReferralRewarded, &u.Status, &u.Country, &u.DailyAvailableAt, &u.CreatedAt, &u.GoogleSub)
+		&u.ReferralCode, &u.ReferredBy, &u.ReferralRewarded, &u.Status, &u.Country, &u.DailyAvailableAt, &u.CreatedAt, &u.GoogleSub,
+		&u.XP, &u.Streak, &u.BestStreak)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

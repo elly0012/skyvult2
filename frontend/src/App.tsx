@@ -11,7 +11,8 @@ import { SkyvultLogo } from './components/Mascot'
 import { Sheet } from './components/Sheet'
 import { sound } from './sound/manager'
 import { MusicToggle } from './sound/MusicToggle'
-import { AchievementToast } from './stickers/Achievement'
+import { AchievementToast, LevelUpToast } from './stickers/Achievement'
+import { LevelPip, LevelRow } from './components/Level'
 import { Balance as AnimatedBalance } from './stickers/Badges'
 import { navigate, useAsync, useHashRoute, useMediaQuery, useSession } from './hooks'
 import { Auth } from './screens/Auth'
@@ -149,6 +150,7 @@ function Shell({ me, parts, onSignOut }: { me: User; parts: string[]; onSignOut:
         </nav>
         <MusicToggle withLabel />
         <a className="side-link side-link--quiet" href="#/investors"><BookOpen size={18} className="nav-glyph" /> For investors</a>
+        <LevelRow xp={me.xp} />
         <a href="#/wallet" className="balance-link"><Balance points={me.points} /></a>
       </aside>
 
@@ -159,6 +161,7 @@ function Shell({ me, parts, onSignOut }: { me: User; parts: string[]; onSignOut:
           <a href="#/wallet" className="balance-link" aria-label="Wallet"><Balance points={me.points} /></a>
           <a className="avatar-btn" href="#/profile" aria-label="Profile">
             <Avatar id={me.id} asset={me.avatar} size={34} />
+            <LevelPip level={me.xp.level} />
           </a>
         </span>
       </header>
@@ -170,7 +173,7 @@ function Shell({ me, parts, onSignOut }: { me: User; parts: string[]; onSignOut:
         {page === 'play' && (
           <>
             <Highlights me={me} />
-            {room && <Play key={room.id} room={room} tournament={tournament} points={me.points}
+            {room && <Play key={room.id} room={room} tournament={tournament} points={me.points} xp={me.xp}
               onRooms={() => navigate('rooms')} onWallet={() => navigate('wallet')} />}
           </>
         )}
@@ -216,6 +219,7 @@ function Shell({ me, parts, onSignOut }: { me: User; parts: string[]; onSignOut:
       </nav>
 
       <AchievementToast badges={me.badges} />
+      <LevelUpToast level={me.xp.level} />
 
       <Sheet open={more} onClose={() => setMore(false)} title="More">
         <nav className="more">

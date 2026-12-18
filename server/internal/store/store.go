@@ -151,6 +151,11 @@ func (s *Store) migrate(ctx context.Context) error {
 	if err := s.addColumn(ctx, "users", "google_sub", "TEXT"); err != nil {
 		return err
 	}
+	for _, c := range []string{"xp", "xp_day", "xp_today", "streak", "best_streak"} {
+		if err := s.addColumn(ctx, "users", c, "INTEGER NOT NULL DEFAULT 0"); err != nil {
+			return err
+		}
+	}
 	if _, err := s.DB.ExecContext(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS users_google ON users(google_sub) WHERE google_sub IS NOT NULL`); err != nil {
 		return err
 	}

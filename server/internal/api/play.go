@@ -23,10 +23,23 @@ type userOut struct {
 	Badges       []string `json:"badges"`
 	Avatar       string   `json:"avatar"`
 	ReferralCode string   `json:"referralCode"`
+	XP           xpOut    `json:"xp"`
+}
+
+// xpOut: XP and level (no value: never spent, never points). See store/xp.go.
+type xpOut struct {
+	Total      int64 `json:"total"`
+	Level      int   `json:"level"`
+	Into       int64 `json:"into"` // XP into this level
+	Need       int64 `json:"need"` // XP this level takes
+	Streak     int   `json:"streak"`
+	BestStreak int   `json:"bestStreak"`
 }
 
 func userJSON(u *store.User) userOut {
-	return userOut{ID: u.ID, Name: u.Name, Email: u.Email, Points: pts(u.Points), Role: u.Role, Badges: u.Badges, Avatar: u.Avatar, ReferralCode: u.ReferralCode}
+	lv, into, need := store.Level(u.XP)
+	return userOut{ID: u.ID, Name: u.Name, Email: u.Email, Points: pts(u.Points), Role: u.Role, Badges: u.Badges, Avatar: u.Avatar, ReferralCode: u.ReferralCode,
+		XP: xpOut{Total: u.XP, Level: lv, Into: into, Need: need, Streak: u.Streak, BestStreak: u.BestStreak}}
 }
 
 func (s *Server) getMe(w http.ResponseWriter, r *http.Request, u *store.User) {

@@ -239,3 +239,17 @@ Admin → Insights and each player's Activity sheet. Days and hours are GMT.
   than 2 standard deviations away), in every room: the pull and the noise both scale with volatility.
   Crowd odds balance it: when the share of the room on a side matches its chance of winning,
   nobody has an edge.
+
+## XP, levels and streaks
+
+`User` carries `xp: { total, level, into, need, streak, bestStreak }`. XP has no value: it can't
+be spent and never becomes points. Rules (server: `server/internal/store/xp.go`; the demo backend
+mirrors them in `frontend/src/game/xp.ts`):
+
+- Each up/down call that settles earns 10 XP, or 15 when right. Passes earn nothing.
+- Only the first 1,500 XP of each GMT day counts (about 100 calls), so long sessions don't race ahead.
+- Level n → n+1 takes `round(50·n^1.5)` XP: level 10 is about a month at 15 calls a day, or a week at 60.
+- `streak` is right calls in a row: a miss resets it; a flat round or a pass leaves it alone.
+  Badges "3 in a row", "5 in a row", "7 in a row" and "10 in a row" are added to `badges` once each.
+- The `/ws/me` update after a round carries the new XP, so the app shows "+15 XP" on the result,
+  and a level-up toast when `level` goes up.

@@ -1,7 +1,7 @@
 import { RoundLog } from '../components/RoundLog'
 import { ChevronDown, CircleHelp, TrendingDown, TrendingUp } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type Pick, type Room, type Tournament } from '../api'
+import { api, type Pick, type Room, type Tournament, type XP } from '../api'
 import { Art } from '../components/Art'
 import { Chart, type Tone } from '../components/Chart'
 import { ButtonOdds, CrowdBar, MyOdds } from '../components/CrowdOdds'
@@ -18,11 +18,12 @@ interface Props {
   room: Room
   tournament?: Tournament
   points: number | undefined
+  xp: XP
   onRooms: () => void
   onWallet: () => void
 }
 
-export function Play({ room, tournament, points, onRooms, onWallet }: Props) {
+export function Play({ room, tournament, points, xp, onRooms, onWallet }: Props) {
   const { round, skew } = useRound(room.id)
   const secs = useCountdown(round?.phaseEndsAt, skew)
   const [busy, setBusy] = useState(false)
@@ -55,6 +56,11 @@ export function Play({ room, tournament, points, onRooms, onWallet }: Props) {
       }
     }
   }, [])
+
+  // XP gained this round: the total when picks closed vs now (the server's update follows the result).
+  const xpAtLock = useRef<{ round: string; total: number } | null>(null)
+  if (round && round.phase !== 'settled' && xpAtLock.current?.round !== round.roundId) xpAtLock.current = { round: round.roundId, total: xp.total }
+  const xpGain = round?.phase === 'settled' && xpAtLock.current?.round === round.roundId ? xp.total - xpAtLock.current.total : 0
 
   if (!round) return <div className="screen screen--center muted">Joining {room.name}…</div>
 
@@ -110,7 +116,7 @@ export function Play({ room, tournament, points, onRooms, onWallet }: Props) {
 
       <div className="decision" key={round.roundId + (round.myPick ?? '') + round.phase}>
         {round.phase === 'settled' && round.result ? (
-          <Result pick={round.myPick} outcome={round.result.outcome} delta={round.result.myDelta} />
+          <Result pick={round.myPick} outcome={round.result.outcome} delta={round.result.myDelta} xpGain={xpGain} streak={xp.streak} />
         ) : round.myPick ? (
           <>
             {round.myPick !== 'pass' && <CrowdBar up={round.up} down={round.down} />}
@@ -234,7 +240,7 @@ function Locked({ pick, stake, phase, endsAt, skew, secs, standingRef, up, down 
   )
 }
 
-function Result({ pick, outcome, delta }: { pick: Pick | null; outcome: string; delta: number }) {
+function Result({ pick, outcome, delta, xpGain, streak }: { pick: Pick | null; outcome: string; delta: number; xpGain: number; streak: number }) {
   const label = outcome === 'up' ? 'Closed up' : outcome === 'down' ? 'Closed down' : 'Closed flat'
   const played = pick === 'up' || pick === 'down'
   const tone = delta > 0 ? 'up' : delta < 0 ? 'down' : 'neutral'
@@ -249,6 +255,12 @@ function Result({ pick, outcome, delta }: { pick: Pick | null; outcome: string; 
       </span>
       <span className="muted small">{label}</span>
       <b>{!pick ? 'You sat this one out' : pick === 'pass' ? 'You passed' : outcome === 'flat' ? 'Stake returned to your balance' : <CountUp value={delta} format={format} />}</b>
+      {played && (xpGain > 0 || streak >= 2) && (
+        <span className="result__xp small">
+          {xpGain > 0 && <span className="xp-gain">+{xpGain} XP</span>}
+          {streak >= 2 && delta > 0 && <span className="muted">{streak} right in a row</span>}
+        </span>
+      )}
     </div>
   )
 }

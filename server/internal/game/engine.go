@@ -377,6 +377,16 @@ func (e *Engine) write(ctx context.Context, o outcome) (changed []string, reward
 			if _, err := store.AddBadge(ctx, tx, uid, "First pick"); err != nil {
 				return err
 			}
+			result := 0
+			if o.round.Outcome != "flat" {
+				result = -1
+				if p.choice == o.round.Outcome {
+					result = 1
+				}
+			}
+			if _, err := store.RecordCall(ctx, tx, uid, result, now); err != nil {
+				return err
+			}
 			if inviter, friend, err := e.maybeRewardInviter(ctx, tx, uid, now); err != nil {
 				return err
 			} else if inviter != "" {

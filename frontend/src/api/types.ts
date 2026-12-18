@@ -13,6 +13,17 @@ export interface User {
   badges: string[]       // tournament prizes, e.g. "Winter Cup · 1st"
   avatar: string         // asset id, e.g. "avatars-cat" (see src/assets.ts)
   referralCode: string
+  xp: XP
+}
+
+/** XP and level: earned by playing, no value (never spent, never points). See API.md. */
+export interface XP {
+  total: number
+  level: number
+  into: number           // XP into this level
+  need: number           // XP this level takes
+  streak: number         // right calls in a row now (flat rounds and passes don't break it)
+  bestStreak: number
 }
 
 export interface Room {
