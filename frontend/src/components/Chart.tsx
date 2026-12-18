@@ -27,6 +27,8 @@ interface Props {
   windowMs?: number
   /** Called every frame with the head value and its tone, so a live number can match the line exactly. */
   onHead?: (value: number, tone: Tone) => void
+  /** The value the chart is pulled back toward: drawn as a faint "Middle" line, or an edge marker when off screen. */
+  middle?: number | null
 }
 
 export type Tone = 'up' | 'down' | 'neutral'
@@ -43,11 +45,11 @@ const PAD_RIGHT = 62 // room for the entry-value chip
 const ACCENT = '193,241,98' // --accent: the entry point is "where you are"
 const INK = '#10132a'
 
-export function Chart({ ticks, openValue, lockedAt = null, pickLabel = null, skew = 0, tickMs = 400, windowMs = 30_000, onHead }: Props) {
+export function Chart({ ticks, openValue, lockedAt = null, pickLabel = null, skew = 0, tickMs = 400, windowMs = 30_000, onHead, middle = null }: Props) {
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
-  const props = useRef({ ticks, openValue, lockedAt, pickLabel, skew, onHead })
-  props.current = { ticks, openValue, lockedAt, pickLabel, skew, onHead }
+  const props = useRef({ ticks, openValue, lockedAt, pickLabel, skew, onHead, middle })
+  props.current = { ticks, openValue, lockedAt, pickLabel, skew, onHead, middle }
 
   useEffect(() => {
     const el = canvas.current!
@@ -168,6 +170,29 @@ export function Chart({ ticks, openValue, lockedAt = null, pickLabel = null, ske
       for (let i = 1; i <= 3; i++) {
         const y = Math.round(PAD_TOP + (plotH * i) / 4) + 0.5
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(plotW, y); ctx.stroke()
+      }
+
+      // Middle: where the chart is pulled back toward. A faint line when in view, else an edge marker
+      // pointing to it (that's when the pull is strongest).
+      const md = props.current.middle
+      if (md != null) {
+        ctx.font = '500 10.5px "Inter Variable", system-ui, sans-serif'
+        ctx.textBaseline = 'middle'
+        const my = yOf(md)
+        if (my >= PAD_TOP && my <= h - PAD_BOTTOM) {
+          const yy = Math.round(my) + 0.5
+          ctx.strokeStyle = 'rgba(248,250,252,0.22)'
+          ctx.setLineDash([2, 5])
+          ctx.lineWidth = 1
+          ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(plotW, yy); ctx.stroke()
+          ctx.setLineDash([])
+          ctx.fillStyle = 'rgba(248,250,252,0.5)'
+          ctx.fillText(`Middle ${md}`, 6, yy - 8)
+        } else {
+          const above = my < PAD_TOP
+          ctx.fillStyle = 'rgba(248,250,252,0.55)'
+          ctx.fillText(`${above ? '↑' : '↓'} Middle ${md}`, 6, above ? 8 : h - 6)
+        }
       }
 
       // Smooth path through midpoints (quadratic), so corners between ticks are rounded.

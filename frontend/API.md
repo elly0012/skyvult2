@@ -223,3 +223,19 @@ Admin → Insights and each player's Activity sheet. Days and hours are GMT.
   latest 100,000 settled picks of the last 7 days.
 - Before this, the server kept no visits, so time-in-app and retention start filling in from the
   day it's deployed (picks already count).
+
+## Crowd odds and the middle line
+
+`RoundState` carries `up` and `down` (saved up/down picks so far; passes not counted) and `middle`
+(the value every chart is pulled back toward, 100). They update with each tick (≤ 400 ms).
+
+- Winners split the losers' stakes, so a win on a side pays `1 + other ÷ same` times the stake
+  (rounded down to 0.01 pt). Before picking, the buttons show it counting you in
+  (`same + 1`); after, the locked card shows it for your side, "final" once the round locks.
+  Formula and tests: `frontend/src/game/odds.ts`, `frontend/tests/odds.test.ts` (`npm test`).
+- The pull toward `middle` is the skill in the game and players are told about it (tip on Play,
+  "Reading the chart" in How scoring works). Simulated over 40,000 rounds per room, always picking
+  toward the middle 2 s before the lock wins about 61% of rounds (about 80% when the chart is more
+  than 2 standard deviations away), in every room: the pull and the noise both scale with volatility.
+  Crowd odds balance it: when the share of the room on a side matches its chance of winning,
+  nobody has an edge.

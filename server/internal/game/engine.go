@@ -29,6 +29,10 @@ const (
 	ShowFor   = 4 * time.Second
 	MaxTicks  = 90
 
+	// Middle is where every chart is pulled back toward. Players are told (How scoring works),
+	// and it's drawn on the chart: reading the pull is the skill in the game.
+	Middle = 100.0
+
 	QualifyRounds  = 4    // up/down rounds a referred friend plays before the inviter is rewarded
 	ReferralReward = 2000 // 20 pts to the inviter
 )
@@ -58,8 +62,13 @@ type RoundState struct {
 	Ticks        []Tick   `json:"ticks"`
 	Participants int      `json:"participants"`
 	PointsAtRisk float64  `json:"pointsAtRisk"`
-	MyPick       *string  `json:"myPick"`
-	Result       *Result  `json:"result"`
+	// The room's split so far (saved picks; passes not counted), for the live crowd odds:
+	// winners split the losers' stakes, so a side's win pays 1 + other side ÷ this side.
+	Up     int     `json:"up"`
+	Down   int     `json:"down"`
+	Middle float64 `json:"middle"`
+	MyPick *string `json:"myPick"`
+	Result *Result `json:"result"`
 
 	// Encoded is this state as JSON, made once per broadcast for everyone who sees the same
 	// thing (most viewers do), so the live feeds don't each encode it again.
@@ -84,6 +93,7 @@ type round struct {
 	picks       map[string]pick
 	deltas      map[string]int64
 	staked      int64 // sum of picks' stakes, kept as picks arrive
+	ups, downs  int   // saved up / down picks, kept as picks arrive
 	pending     int   // picks still being saved; the round settles only once there are none
 	settling    bool  // the result is decided and being saved
 }
@@ -191,7 +201,7 @@ func (e *Engine) newRound(index int, now int64) round {
 
 // step moves the fictional chart: a random walk with a gentle pull back toward 100.
 func (e *Engine) step(v, vol float64) float64 {
-	drift := (100 - v) * 0.01
+	drift := (Middle - v) * 0.01
 	return math.Max(1, round2(v+drift+(e.rnd.Float64()-0.5)*2*vol))
 }
 
@@ -477,6 +487,12 @@ func (e *Engine) Predict(ctx context.Context, u *store.User, roomID, roundID, ch
 	}
 	r.picks[u.ID] = pick{choice: choice, stake: stake}
 	r.staked += stake
+	switch choice {
+	case "up":
+		r.ups++
+	case "down":
+		r.downs++
+	}
 	// Only the player who picked needs to see it straight away (their screen waits for it).
 	// Everyone else gets the new count with the next tick, at most 400 ms later: sending the
 	// whole room an update per pick made a busy round cost viewers × picks updates.
@@ -570,6 +586,9 @@ func (e *Engine) sharedState(s *sim, now int64) RoundState {
 		Ticks:        s.ticks,
 		Participants: max(s.viewers(), len(r.picks)),
 		PointsAtRisk: float64(r.staked) / 100,
+		Up:           r.ups,
+		Down:         r.downs,
+		Middle:       Middle,
 	}
 	if r.phase != "open" {
 		ov, la := r.openValue, r.lockedAt

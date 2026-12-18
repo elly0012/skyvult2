@@ -423,3 +423,29 @@ func waitFor(t *testing.T, ok func() bool) {
 	}
 	t.Fatal("timed out")
 }
+
+// Everyone sees the room's split as it fills, for the crowd odds; passes don't count.
+func TestCrowdCounts(t *testing.T) {
+	e, st, start := newTestEngine(t)
+	ctx := context.Background()
+	sub, leave, _ := e.Subscribe("demo", "")
+	defer leave()
+	first := <-sub.C
+	if first.Up != 0 || first.Down != 0 || first.Middle != Middle {
+		t.Fatalf("empty round: %+v", first)
+	}
+	at := start.Add(time.Second)
+	for _, pick := range []string{"up", "up", "down", "pass"} {
+		if err := e.Predict(ctx, addUser(t, st, 10_000), "demo", first.RoundID, pick, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	poor := addUser(t, st, 10) // refused: not enough points, so not counted
+	if err := e.Predict(ctx, poor, "demo", first.RoundID, "down", at); !errors.Is(err, ErrNotEnough) {
+		t.Fatal(err)
+	}
+	e.Step(ctx, start.Add(1400*time.Millisecond))
+	if s := drain(sub); s.Up != 2 || s.Down != 1 || s.Participants < 4 {
+		t.Fatalf("split: up %d down %d participants %d", s.Up, s.Down, s.Participants)
+	}
+}

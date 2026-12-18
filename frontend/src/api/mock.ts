@@ -16,6 +16,7 @@ const SETTLED_MS = 4_000
 const MAX_TICKS = 90
 const STORE_KEY = 'sorofam.mock.v5'
 const HOUR = 3_600_000
+const MIDDLE = 100
 const DAY = 24 * HOUR
 
 export const RULES = {
@@ -194,7 +195,7 @@ function newRound(sim: Sim, index: number, now: number): RoundState {
   return {
     roomId: sim.room.id, roundId: uid(`${sim.room.id}-`), roundIndex: index, roundsTotal: sim.room.roundsPerSession,
     phase: 'open', phaseEndsAt: now + OPEN_MS, serverNow: now, openValue: null, lockedAt: null,
-    ticks: sim.ticks, participants, pointsAtRisk: 0, myPick: null, result: null,
+    ticks: sim.ticks, participants, pointsAtRisk: 0, up: 0, down: 0, middle: MIDDLE, myPick: null, result: null,
   }
 }
 
@@ -234,7 +235,7 @@ function seedLog(room: Room, value: number, now: number): RoundLogEntry[] {
 }
 
 function step(v: number, vol: number) {
-  const drift = (100 - v) * 0.01 // gentle pull back toward 100 so charts stay on screen
+  const drift = (MIDDLE - v) * 0.01 // the pull back toward the middle: the skill players learn
   return round2(Math.max(1, v + drift + (Math.random() - 0.5) * 2 * vol))
 }
 
@@ -292,11 +293,16 @@ function tick() {
 
     if (s.phase === 'open') {
       if (Math.random() < 0.35 && sim.bots.up + sim.bots.down < s.participants - 1) {
-        if (Math.random() < 0.5) sim.bots.up++
-        else sim.bots.down++
+        // Demo players lean toward the middle, as real ones do once they've read the tip.
+        const toward = sim.value > MIDDLE ? 'down' : 'up'
+        const pick = Math.random() < 0.62 ? toward : toward === 'up' ? 'down' : 'up'
+        sim.bots[pick]++
       }
       const mine = s.myPick === 'up' || s.myPick === 'down' ? 1 : 0
-      sim.state = { ...s, pointsAtRisk: round2((sim.bots.up + sim.bots.down + mine) * sim.room.stake) }
+      sim.state = {
+        ...s, pointsAtRisk: round2((sim.bots.up + sim.bots.down + mine) * sim.room.stake),
+        up: sim.bots.up + (s.myPick === 'up' ? 1 : 0), down: sim.bots.down + (s.myPick === 'down' ? 1 : 0),
+      }
       if (Math.random() < 0.01) botReact(sim, ['soro', 'fam', 'fox-wink', 'sky-scout'])
       if (now >= s.phaseEndsAt) {
         sim.state = { ...sim.state, phase: 'locked', phaseEndsAt: now + LOCKED_MS, openValue: sim.value, lockedAt: now }
@@ -505,7 +511,10 @@ export const mockApi: GameApi = {
       save()
       emitMe()
     }
-    sim.state = { ...s, myPick: pick, pointsAtRisk: pick === 'pass' ? s.pointsAtRisk : round2(s.pointsAtRisk + sim.room.stake) }
+    sim.state = {
+      ...s, myPick: pick, pointsAtRisk: pick === 'pass' ? s.pointsAtRisk : round2(s.pointsAtRisk + sim.room.stake),
+      up: s.up + (pick === 'up' ? 1 : 0), down: s.down + (pick === 'down' ? 1 : 0),
+    }
     sim.listeners.forEach(l => l(sim.state))
     await delay(undefined)
   },

@@ -48,6 +48,11 @@ export interface RoundState {
   ticks: Tick[]
   participants: number
   pointsAtRisk: number
+  /** The room's split so far (passes not counted), for the crowd odds. */
+  up: number
+  down: number
+  /** Where the chart is pulled back toward (drawn on the chart; see "How scoring works"). */
+  middle: number
   myPick: Pick | null
   result: RoundResult | null // set when phase is "settled"
 }

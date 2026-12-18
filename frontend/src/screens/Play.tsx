@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Pick, type Room, type Tournament } from '../api'
 import { Art } from '../components/Art'
 import { Chart, type Tone } from '../components/Chart'
+import { ButtonOdds, CrowdBar, MyOdds } from '../components/CrowdOdds'
 import { Sheet } from '../components/Sheet'
 import { Beads, Burst, CountUp, Rolling, WaitRing } from '../components/Wait'
 import { CorrectMark, FamArrow, LockSnap, MissMark, ReturnMark, SoroArrow } from '../stickers/Motion'
@@ -92,7 +93,7 @@ export function Play({ room, tournament, points, onRooms, onWallet }: Props) {
         </div>
 
         <Chart ticks={round.ticks} openValue={round.openValue} lockedAt={round.lockedAt} pickLabel={pickLabel}
-          skew={skew} onHead={onHead} />
+          skew={skew} onHead={onHead} middle={round.middle} />
 
         <footer className={`chart-card__foot${round.phase === 'open' && secs <= 3 ? ' is-final' : ''}`}>
           <PhaseLabel phase={round.phase} secs={secs} roundId={round.roundId} />
@@ -111,8 +112,11 @@ export function Play({ room, tournament, points, onRooms, onWallet }: Props) {
         {round.phase === 'settled' && round.result ? (
           <Result pick={round.myPick} outcome={round.result.outcome} delta={round.result.myDelta} />
         ) : round.myPick ? (
-          <Locked pick={round.myPick} stake={room.stake} phase={round.phase} endsAt={round.phaseEndsAt} skew={skew}
-            secs={secs} standingRef={standingEl} />
+          <>
+            {round.myPick !== 'pass' && <CrowdBar up={round.up} down={round.down} />}
+            <Locked pick={round.myPick} stake={room.stake} phase={round.phase} endsAt={round.phaseEndsAt} skew={skew}
+              secs={secs} standingRef={standingEl} up={round.up} down={round.down} />
+          </>
         ) : broke ? (
           <div className="banner glass banner--cta">
             <Art name="currency-wallet" size={40} />
@@ -121,14 +125,17 @@ export function Play({ room, tournament, points, onRooms, onWallet }: Props) {
           </div>
         ) : (
           <>
+            {open && <CrowdBar up={round.up} down={round.down} />}
             <div className="actions">
               <button className="btn btn--up" data-sound="none" disabled={!canPick} onClick={() => choose('up')}>
                 <TrendingUp size={22} strokeWidth={2} />
                 <span className="btn__name">Up</span>
+                {open && <ButtonOdds stake={room.stake} same={round.up} other={round.down} />}
               </button>
               <button className="btn btn--down" data-sound="none" disabled={!canPick} onClick={() => choose('down')}>
                 <TrendingDown size={22} strokeWidth={2} />
                 <span className="btn__name">Down</span>
+                {open && <ButtonOdds stake={room.stake} same={round.down} other={round.up} />}
               </button>
             </div>
             <div className="below-actions">
@@ -146,6 +153,7 @@ export function Play({ room, tournament, points, onRooms, onWallet }: Props) {
         )}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
+      <MiddleTip onMore={() => setRules(true)} />
 
       <RoundLog roomId={room.id} refreshKey={round.phase === 'settled' ? round.roundId : null} />
 
@@ -156,9 +164,38 @@ export function Play({ room, tournament, points, onRooms, onWallet }: Props) {
           <li><b>The chart runs {PHASE_S.locked} seconds.</b> Above the entry at the end is Up; below is Down.</li>
           <li><b>Winners split the losers' stakes.</b> If it ends exactly on the entry, everyone gets their stake back.</li>
         </ol>
+        <h4 className="rules__h">Reading the chart</h4>
+        <p className="small">Every chart is pulled gently back toward its <b>middle line ({round.middle})</b>. The further it drifts away, the stronger the pull.
+          Far above the middle, Down is more likely; far below, Up is. It's a tendency, not a promise: a player who always picks toward the middle is right about
+          <b> 6 times in 10</b>, and about 8 in 10 when the chart is very far out.</p>
+        <h4 className="rules__h">Crowd odds</h4>
+        <p className="small">Because winners share the losers' stakes, the less popular side pays more. If 6 in 10 players pick Up, an Up win pays about ×1.7
+          and a Down win about ×2.5. When everyone reads the pull the same way, it pays less, so the skill is spotting when the crowd has it wrong.</p>
         <p className="muted small">Fictional charts and free play points only. Points have no cash value and can't be bought or cashed out.</p>
       </Sheet>
     </div>
+  )
+}
+
+const TIP_KEY = 'skyvult.tip.middle'
+
+/** Shown once, until dismissed: the one thing worth knowing about the charts. */
+function MiddleTip({ onMore }: { onMore: () => void }) {
+  const [open, setOpen] = useState(() => { try { return !localStorage.getItem(TIP_KEY) } catch { return false } })
+  if (!open) return null
+  const close = () => { try { localStorage.setItem(TIP_KEY, '1') } catch { /* private mode */ } setOpen(false) }
+  return (
+    <aside className="glass tip" aria-label="Tip">
+      <Art name="art-sky-scout" size={40} />
+      <p className="small">
+        <b>Tip: watch the middle line.</b> Charts drift back toward it, so far above it Down is more likely, and far below it Up is.
+        It's right about 6 times in 10, not always.
+      </p>
+      <span className="tip__actions">
+        <button className="link" onClick={onMore}>More</button>
+        <button className="chip" onClick={close}>Got it</button>
+      </span>
+    </aside>
   )
 }
 
@@ -173,9 +210,9 @@ function PhaseLabel({ phase, secs, roundId }: { phase: string; secs: number; rou
   )
 }
 
-function Locked({ pick, stake, phase, endsAt, skew, secs, standingRef }: {
+function Locked({ pick, stake, phase, endsAt, skew, secs, standingRef, up, down }: {
   pick: Pick; stake: number; phase: string; endsAt: number; skew: number; secs: number
-  standingRef: React.RefObject<HTMLSpanElement | null>
+  standingRef: React.RefObject<HTMLSpanElement | null>; up: number; down: number
 }) {
   if (pick === 'pass') return <div className="banner glass"><Art name="play-pass" size={28} /> You passed this round</div>
   const total = (phase === 'open' ? PHASE_S.open : PHASE_S.locked) * 1000
@@ -188,6 +225,7 @@ function Locked({ pick, stake, phase, endsAt, skew, secs, standingRef }: {
       <div className="locked__text">
         <span className="locked__title">Locked in · {pick === 'up' ? 'Up' : 'Down'}</span>
         <span className="muted small">{fmt(stake)} pts in · {phase === 'open' ? 'entry sets in' : 'result in'} <Rolling value={secs} />s</span>
+        <MyOdds stake={stake} same={pick === 'up' ? up : down} other={pick === 'up' ? down : up} final={phase !== 'open'} />
         {phase === 'locked'
           ? <span ref={standingRef} className="standing" data-state="even">Level with entry</span>
           : <span className="standing" data-state="waiting">Waiting for the entry point</span>}
