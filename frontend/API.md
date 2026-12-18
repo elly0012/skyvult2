@@ -253,3 +253,18 @@ mirrors them in `frontend/src/game/xp.ts`):
   Badges "3 in a row", "5 in a row", "7 in a row" and "10 in a row" are added to `badges` once each.
 - The `/ws/me` update after a round carries the new XP, so the app shows "+15 XP" on the result,
   and a level-up toast when `level` goes up.
+
+## Daily missions
+
+`GET /api/missions` (signed in) → `{ endsAt, missions: [{ id, title, detail, goal, progress, done, xp }] }`.
+Three a day, the same for everyone, new at 00:00 GMT (`endsAt`). Rules: `server/internal/store/missions.go`,
+mirrored for the demo in `frontend/src/game/missions.ts`.
+
+- Every day has "Make 10 calls", plus a pair that rotates from: Get 5 calls right, Read the pull
+  (pick toward the middle line 3 times while the chart is more than 4.1 × the room's volatility from it,
+  about one standard deviation), Beat the crowd (win on the side fewer players picked), Three in a row,
+  and Sit one out (pass once).
+- Each finished mission adds 25 XP, on top of the daily XP cap (it's at most 75 a day). XP only, never points.
+- Badges: "Daily set" the first day all three are done; "Mission regular" after 10 such days,
+  any 10, not in a row. Nothing is lost by skipping a day: there's no mission streak.
+- Progress moves when a round settles; the app refetches after each settled round.

@@ -235,3 +235,14 @@ func (s *Server) writeWallet(w http.ResponseWriter, r *http.Request, userID stri
 		Ledger  []entry `json:"ledger"`
 	}{pts(u.Points), daily{pts(dailyPoints), u.DailyAvailableAt}, ledger})
 }
+
+// getMissions: today's three missions with the player's progress. New at 00:00 GMT (endsAt).
+func (s *Server) getMissions(w http.ResponseWriter, r *http.Request, u *store.User) {
+	now := s.now().UnixMilli()
+	ms, err := s.store.MissionsToday(r.Context(), u.ID, now)
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"endsAt": (store.MissionDay(now) + 1) * 86_400_000, "missions": ms})
+}

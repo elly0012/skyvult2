@@ -177,7 +177,9 @@ func TestRoundLifecycle(t *testing.T) {
 	case "down":
 		wantB = 15
 	}
-	if u.XP != wantA || bu.XP != wantB || cu.XP != 0 {
+	// Missions can add MissionXP on top (e.g. "Sit one out" for carol, on days it's set).
+	extra := func(got, want int64) bool { return got < want || (got-want)%store.MissionXP != 0 }
+	if extra(u.XP, wantA) || extra(bu.XP, wantB) || extra(cu.XP, 0) {
 		t.Fatalf("xp: alice %d bob %d carol %d (%s)", u.XP, bu.XP, cu.XP, done.Result.Outcome)
 	}
 

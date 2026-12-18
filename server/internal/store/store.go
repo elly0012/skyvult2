@@ -142,7 +142,7 @@ var seedRooms = []Room{
 }
 
 func (s *Store) migrate(ctx context.Context) error {
-	for _, part := range []string{schema, competeSchema, shopSchema, chatSchema, adminSchema, notifySchema, scoresSchema, insightsSchema} {
+	for _, part := range []string{schema, competeSchema, shopSchema, chatSchema, adminSchema, notifySchema, scoresSchema, insightsSchema, missionsSchema} {
 		if _, err := s.DB.ExecContext(ctx, part); err != nil {
 			return err
 		}

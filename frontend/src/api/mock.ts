@@ -1,11 +1,12 @@
 // In-browser stand-in for the backend: auth, rounds, wallet, shop, referral, leaderboard,
 // tournaments, team chat and admin. Same GameApi contract as the HTTP client.
 // Mock only: passwords are checked for length and never stored; anyone can sign in.
-import type { RoundLogEntry,
+import type { RoundLogEntry, Missions,
   AdminInsights, AdminPlayer, ChatMessage, CommunityEvent, CommunityMessage, GameApi, HistoryEntry, InvestorLead, LeaderboardEntry, LedgerEntry, NewTournament,
   Pick, PlayerActivity, Room, RoomReaction, RoundState, ShopItem, Tick, Tournament, User,
 } from './types'
 import { isStickerId } from '../stickers/catalog'
+import { FULL_SET_BADGE, MISSION_XP, MISSIONS_BADGE, MISSIONS_BADGE_DAYS, missionDay, missionsFor, towardFar, type CallInfo } from '../game/missions'
 import { STREAK_BADGES, XP_DAILY_CAP, XP_PER_CALL, XP_PER_WIN, xpState } from '../game/xp'
 import type { NotificationPrefs, NotifyChannel, NotifyTopic, OutboxItem } from './types'
 import { renderEmail, renderSms, TEMPLATES, type TemplateData, type TemplateId } from '../notifications/templates'
@@ -64,6 +65,8 @@ type Saved = {
   phoneCheck: { code: string; expires: number; tries: number; lastSent: number; day: string; sentToday: number } | null
   xpDay: number
   xpToday: number
+  /** Mission progress for `missionDay`, and how many days had all three done. */
+  missions: { day: number; progress: Record<string, number>; fullDays: number }
 }
 
 const fresh = (): Saved => ({
@@ -91,6 +94,7 @@ const fresh = (): Saved => ({
   phoneCheck: null,
   xpDay: 0,
   xpToday: 0,
+  missions: { day: 0, progress: {}, fullDays: 0 },
 })
 
 /** Email on for things players asked for; SMS and news are opt-in. */
@@ -102,6 +106,9 @@ function defaultNotify(): Saved['notify'] {
 const saved: Saved = { ...fresh(), ...load() }
 // Demo accounts saved before XP existed start at level 1.
 if (saved.user && !saved.user.xp) saved.user.xp = xpState(0, 0, 0)
+saved.missions ??= { day: 0, progress: {}, fullDays: 0 }
+/** Whether the demo player's pick this round was toward the middle while the chart was far. */
+let myTowardFar = false
 const threadNames: Record<string, string> = { 't-mika': 'Mika', 't-juno': 'Juno' }
 
 function load(): Partial<Saved> | null {
@@ -274,10 +281,16 @@ function settle(sim: Sim, now: number) {
       outcome, openValue: open, closeValue: close, delta: myDelta,
     })
     saved.history = saved.history.slice(0, 500)
+    const u = saved.user!
     if (s.myPick !== 'pass') {
-      const u = saved.user!
       if (!u.badges.includes('First pick')) u.badges.push('First pick')
-      recordCall(u, outcome === 'flat' ? 0 : s.myPick === outcome ? 1 : -1, now)
+      const result = outcome === 'flat' ? 0 : s.myPick === outcome ? 1 : -1
+      recordCall(u, result, now)
+      const same = s.myPick === 'up' ? sim.bots.up : sim.bots.down
+      const other = s.myPick === 'up' ? sim.bots.down : sim.bots.up
+      progressMissions(u, { choice: s.myPick, result, minority: same + 1 < other, towardFar: myTowardFar, streak: u.xp.streak }, now)
+    } else {
+      progressMissions(u, { choice: 'pass', result: 0, minority: false, towardFar: false, streak: u.xp.streak }, now)
     }
     save()
     emitMe()
@@ -304,6 +317,28 @@ function recordCall(u: User, result: number, now: number) {
   u.xp = xpState(u.xp.total + gain, streak, Math.max(u.xp.bestStreak, streak))
   const badge = STREAK_BADGES.find(b => b.n === streak)
   if (badge && !u.badges.includes(badge.title)) u.badges.push(badge.title)
+}
+
+/** Same rules as the server (store/missions.go). */
+function progressMissions(u: User, c: CallInfo, now: number) {
+  const day = missionDay(now)
+  const m = saved.missions
+  if (m.day !== day) { m.day = day; m.progress = {} }
+  const list = missionsFor(day)
+  let finished = false
+  for (const def of list) {
+    const p = m.progress[def.id] ?? 0
+    if (p >= def.goal || !def.count(c)) continue
+    m.progress[def.id] = p + 1
+    if (p + 1 >= def.goal) {
+      u.xp = xpState(u.xp.total + MISSION_XP, u.xp.streak, u.xp.bestStreak)
+      finished = true
+    }
+  }
+  if (!finished || !list.every(d => (m.progress[d.id] ?? 0) >= d.goal)) return
+  m.fullDays++
+  if (!u.badges.includes(FULL_SET_BADGE)) u.badges.push(FULL_SET_BADGE)
+  if (m.fullDays >= MISSIONS_BADGE_DAYS && !u.badges.includes(MISSIONS_BADGE)) u.badges.push(MISSIONS_BADGE)
 }
 
 function tick() {
@@ -519,6 +554,15 @@ export const mockApi: GameApi = {
   getMe: () => delay(clone(me())),
   listRooms: () => delay(clone(rooms.filter(r => !saved.paused.includes(r.id)))),
   getHistory: () => delay(saved.user ? clone(saved.history) : []),
+  async getMissions(): Promise<Missions> {
+    me()
+    const day = missionDay(Date.now())
+    const progress = saved.missions.day === day ? saved.missions.progress : {}
+    return delay({
+      endsAt: (day + 1) * 86_400_000,
+      missions: missionsFor(day).map(({ count: _, ...d }) => ({ ...d, progress: progress[d.id] ?? 0, done: (progress[d.id] ?? 0) >= d.goal, xp: MISSION_XP })),
+    })
+  },
   getRoundLog: (roomId, limit = 10) => delay(clone(getSim(roomId).log.slice(0, Math.min(50, Math.max(1, limit))))),
 
   async predict(roomId, roundId, pick: Pick) {
@@ -534,6 +578,7 @@ export const mockApi: GameApi = {
       save()
       emitMe()
     }
+    myTowardFar = towardFar(pick, sim.value, MIDDLE, volatility[roomId])
     sim.state = {
       ...s, myPick: pick, pointsAtRisk: pick === 'pass' ? s.pointsAtRisk : round2(s.pointsAtRisk + sim.room.stake),
       up: s.up + (pick === 'up' ? 1 : 0), down: s.down + (pick === 'down' ? 1 : 0),

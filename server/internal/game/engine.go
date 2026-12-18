@@ -32,6 +32,9 @@ const (
 	// Middle is where every chart is pulled back toward. Players are told (How scoring works),
 	// and it's drawn on the chart: reading the pull is the skill in the game.
 	Middle = 100.0
+	// FarFromMiddle is "far" in units of a room's volatility: about one standard deviation of
+	// where the chart sits (vol·√(1/3)/√(1−0.99²) ≈ 4.1·vol), so roughly a third of the time.
+	FarFromMiddle = 4.1
 
 	QualifyRounds  = 4    // up/down rounds a referred friend plays before the inviter is rewarded
 	ReferralReward = 2000 // 20 pts to the inviter
@@ -79,6 +82,9 @@ type pick struct {
 	choice  string // up | down | pass
 	stake   int64
 	pending bool // being saved: holds the player's place, but doesn't show or count yet
+	// towardFar: picked toward Middle while the chart was more than FarFromMiddle of the
+	// room's spread away from it (the "Read the pull" mission).
+	towardFar bool
 }
 
 type round struct {
@@ -352,6 +358,10 @@ func (e *Engine) save(ctx context.Context, s *sim, o outcome, decided time.Time)
 
 func (e *Engine) write(ctx context.Context, o outcome) (changed []string, rewards []reward, err error) {
 	now := o.decidedAt
+	side := map[string]int{}
+	for _, p := range o.picks {
+		side[p.choice]++
+	}
 	err = e.store.Tx(ctx, func(tx *sql.Tx) error {
 		for uid, p := range o.picks {
 			delta := o.deltas[uid]
@@ -368,6 +378,11 @@ func (e *Engine) write(ctx context.Context, o outcome) (changed []string, reward
 				return err
 			}
 			if p.choice == "pass" {
+				if done, err := store.ProgressMissions(ctx, tx, uid, store.CallInfo{Choice: "pass"}, now); err != nil {
+					return err
+				} else if len(done) > 0 {
+					changed = append(changed, uid)
+				}
 				continue
 			}
 			if err := store.AddScore(ctx, tx, uid, delta, now); err != nil {
@@ -384,7 +399,13 @@ func (e *Engine) write(ctx context.Context, o outcome) (changed []string, reward
 					result = 1
 				}
 			}
-			if _, err := store.RecordCall(ctx, tx, uid, result, now); err != nil {
+			call, err := store.RecordCall(ctx, tx, uid, result, now)
+			if err != nil {
+				return err
+			}
+			other := map[string]string{"up": "down", "down": "up"}[p.choice]
+			if _, err := store.ProgressMissions(ctx, tx, uid, store.CallInfo{Choice: p.choice, Result: result,
+				Minority: side[p.choice] < side[other], TowardFar: p.towardFar, Streak: call.Streak}, now); err != nil {
 				return err
 			}
 			if inviter, friend, err := e.maybeRewardInviter(ctx, tx, uid, now); err != nil {
@@ -466,7 +487,9 @@ func (e *Engine) Predict(ctx context.Context, u *store.User, roomID, roundID, ch
 	// Hold the player's place, then save without the lock: the database is shared by every
 	// room, and the charts shouldn't wait on it. The round doesn't settle while a pick is
 	// being saved, so the pick is either in the result or refused.
-	r.picks[u.ID] = pick{choice: choice, stake: stake, pending: true}
+	far := FarFromMiddle * s.room.Volatility
+	towardFar := (choice == "up" && s.value < Middle-far) || (choice == "down" && s.value > Middle+far)
+	r.picks[u.ID] = pick{choice: choice, stake: stake, pending: true, towardFar: towardFar}
 	r.pending++
 	roomName := s.room.Name
 	e.mu.Unlock()
@@ -495,7 +518,7 @@ func (e *Engine) Predict(ctx context.Context, u *store.User, roomID, roundID, ch
 	case err != nil:
 		return err
 	}
-	r.picks[u.ID] = pick{choice: choice, stake: stake}
+	r.picks[u.ID] = pick{choice: choice, stake: stake, towardFar: towardFar}
 	r.staked += stake
 	switch choice {
 	case "up":

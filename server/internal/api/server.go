@@ -84,6 +84,7 @@ func (s *Server) Handler() http.Handler {
 
 	// Player
 	mux.HandleFunc("GET /api/me", s.auth(s.getMe))
+	mux.HandleFunc("GET /api/missions", s.auth(s.getMissions))
 	mux.HandleFunc("PATCH /api/me", s.auth(s.patchMe))
 	mux.HandleFunc("GET /api/rooms", s.listRooms)
 	mux.HandleFunc("GET /api/history", s.auth(s.history))

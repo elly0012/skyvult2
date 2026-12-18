@@ -16,6 +16,22 @@ export interface User {
   xp: XP
 }
 
+/** One of today's missions (XP only; see API.md). */
+export interface Mission {
+  id: string
+  title: string
+  detail: string
+  goal: number
+  progress: number
+  done: boolean
+  xp: number
+}
+
+export interface Missions {
+  endsAt: number         // epoch ms: new missions at 00:00 GMT
+  missions: Mission[]
+}
+
 /** XP and level: earned by playing, no value (never spent, never points). See API.md. */
 export interface XP {
   total: number
@@ -352,6 +368,7 @@ export interface GameApi {
   getMe(): Promise<User>
   listRooms(): Promise<Room[]>
   getHistory(): Promise<HistoryEntry[]>
+  getMissions(): Promise<Missions>
   /** The room's last `limit` settled rounds, newest first (max 50). */
   getRoundLog(roomId: string, limit?: number): Promise<RoundLogEntry[]>
   predict(roomId: string, roundId: string, pick: Pick): Promise<void>

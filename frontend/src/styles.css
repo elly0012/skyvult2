@@ -848,6 +848,7 @@ html.is-auth, html.is-auth body { background: #10132a; }
 .rules__h { margin: 14px 0 4px; font-size: 14px; }
 @media (max-width: 640px) {
   .tip { flex-wrap: wrap; }
+  .tip p { flex-basis: calc(100% - 52px); }
   .tip__actions { margin-left: auto; }
   .btn__odds b { font-size: 16px; }
 }
@@ -877,3 +878,17 @@ html.is-auth, html.is-auth body { background: #10132a; }
 .level-card__streaks b { font-size: 20px; }
 .result__xp { display: inline-flex; gap: 10px; align-items: center; }
 .xp-gain { color: var(--accent); font-weight: 600; }
+
+/* ── Daily missions (Play) ─────────────────────────────────────────── */
+.missions { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: none; }
+.missions__head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.missions__head > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.missions ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.missions li { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; padding: 8px 10px;
+  border-radius: var(--r-sm); background: var(--surface); }
+.missions li.is-done { opacity: 0.7; }
+.missions__icon { color: var(--muted); }
+.missions__icon--done { color: var(--accent); }
+.missions__text { display: flex; flex-direction: column; min-width: 0; }
+.missions__progress { display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }
+.missions__meter { grid-column: 2 / -1; height: 4px; }

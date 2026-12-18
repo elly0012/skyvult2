@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Pick, type Room, type Tournament, type XP } from '../api'
 import { Art } from '../components/Art'
 import { Chart, type Tone } from '../components/Chart'
+import { Missions } from '../components/Missions'
 import { ButtonOdds, CrowdBar, MyOdds } from '../components/CrowdOdds'
 import { Sheet } from '../components/Sheet'
 import { Beads, Burst, CountUp, Rolling, WaitRing } from '../components/Wait'
@@ -160,6 +161,8 @@ export function Play({ room, tournament, points, xp, onRooms, onWallet }: Props)
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       <MiddleTip onMore={() => setRules(true)} />
+
+      <Missions refreshKey={`${xp.total}:${round.phase === 'settled' ? round.roundId : ''}`} />
 
       <RoundLog roomId={room.id} refreshKey={round.phase === 'settled' ? round.roundId : null} />
 
